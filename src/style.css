@@ -100,6 +100,8 @@ dialog a { color: var(--hot); }
 table { border-collapse: collapse; width: 100%; font-variant-numeric: tabular-nums; }
 th, td { text-align: left; padding: 7px 10px 7px 0; border-bottom: 1px solid var(--line); }
 tr.me { color: var(--hot); font-weight: 700; }
+.dedication { margin: 26px 0 8px; padding-top: 18px; border-top: 1px solid var(--line); text-align: center; text-wrap: balance; font-style: italic; }
+.dedication span { display: block; margin-top: 6px; }
 .entry { display: flex; gap: 8px; margin: 10px 0 16px; flex-wrap: wrap; }
 .entry input { flex: 1 1 180px; min-height: 48px; border-radius: 10px; border: 1px solid var(--line); background: var(--bg); padding: 0 14px; }
 .entry .main { width: auto; flex: 0 1 130px; min-height: 48px; font-size: 17px; }

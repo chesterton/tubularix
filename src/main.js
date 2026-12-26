@@ -1233,7 +1233,7 @@
       <tr><td>${t('restartKey')}</td><td colspan="2">${esc(T.keyName(k.restart))}</td><td>${cfg.pad.map.restart.map(b => T.PAD_NAMES[b]).join(' ')}</td></tr>
       <tr><td>${t('musicKey')}</td><td colspan="2">${esc(T.keyName(k.music))}</td><td></td></tr>
       <tr><td>${t('epiKey')}</td><td colspan="2">${esc(T.keyName(k.epilogue))}</td><td>${cfg.pad.map.epilogue.map(b => T.PAD_NAMES[b]).join(' ')}</td></tr></table></div>
-      <p>${t('fsHelp')}</p><h3>${t('mouse')}</h3><p>${t('mouseHelp')}</p><h3>${t('about')}</h3><p>${t('version', RELEASE)}</p><p>${t('credits')}</p><p>${t('contact')}: <a href="mailto:tubularix@gmail.com">tubularix@gmail.com</a></p>`);
+      <p>${t('fsHelp')}</p><h3>${t('mouse')}</h3><p>${t('mouseHelp')}</p><h3>${t('about')}</h3><p>${t('version', RELEASE)}</p><p>${t('credits')}</p><p>${t('contact')}: <a href="mailto:tubularix@gmail.com">tubularix@gmail.com</a></p><p class="dedication">${t('dedication')}<span>Miguel</span></p>`);
   }
 
   /* ---------- Puntuaciones: diez por modo, aparte las de tamaño personalizado ---------- */

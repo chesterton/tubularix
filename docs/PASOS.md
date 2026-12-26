@@ -1,6 +1,6 @@
-# Tubularix 1.5: instalarlo y jugar en 3D, en realidad virtual y en la Steam Deck
+# Tubularix 1.5.1: instalarlo y jugar en 3D, en realidad virtual y en la Steam Deck
 
-Novedades de la 1.5: dentro de la realidad virtual ya están la profundidad del tubo, el epílogo, todas las opciones de dos jugadores y el juego online. Las reglas no cambian: de la 1.0 a la 1.5, todas pueden jugar juntas online.
+Novedades de la 1.5: dentro de la realidad virtual ya están la profundidad del tubo, el epílogo, todas las opciones de dos jugadores y el juego online. Las reglas no cambian: de la 1.0 a la 1.5.1, todas pueden jugar juntas online.
 
 Se juega en <https://tubularix.sourceforge.net/tubularixJS/tubularix.html>.
 

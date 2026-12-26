@@ -281,6 +281,7 @@
       'In Columns, columns of three jewels fall. Rotating changes their order. Line up three or more alike in a row, vertically or diagonally. The magic jewel removes every jewel of the colour it lands on.',
       'En Columns caen columnas de tres xoias. Xirar cambia a súa orde. Xunta tres ou máis iguais en fila, en vertical ou en diagonal. A xoia máxica elimina todas as da cor que toca.',
       'V Columns padají sloupce tří drahokamů. Otáčení mění pořadí. Spojte tři nebo více stejných vodorovně, svisle nebo úhlopříčně. Kouzelný drahokam odstraní všechny v barvě, na kterou dopadne.'],
+    dedication: ['Dedicado a la memoria de mi querida hermana Patricia, inspiradora de la idea original del juego.', 'Dedicated to the memory of my beloved sister Patricia, who inspired the original idea of the game.', 'Dedicado á memoria da miña querida irmá Patricia, inspiradora da idea orixinal do xogo.', 'Věnováno památce mé milované sestry Patricie, která inspirovala původní myšlenku hry.'],
     credits: [
       'Versión original en Qt, creada por Miguel Escudero Gestal (2008-2011). Versión actual en JavaScript, creada por Miguel Escudero Gestal y Claude (2026). Traducción al checo original: Pavel Fric. Licencia GNU GPL v3 o posterior.',
       'Original Qt version created by Miguel Escudero Gestal (2008-2011). Current JavaScript version created by Miguel Escudero Gestal and Claude (2026). Original Czech translation: Pavel Fric. GNU GPL v3 or later.',
