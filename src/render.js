@@ -40,7 +40,13 @@
   // Formas del tubo. `f` dice cuánto se aleja la pared según el ángulo; `twist` retuerce el tubo y `bend` lo curva.
   // Con dos jugadores, las formas con esquinas se encogen para no chocar con el mapa.
   // `fit` lo ajusta al lienzo y `spinFit`, cuando el escenario gira entero. `sharp` es la versión poligonal.
-  const one = () => 1;
+  const one = () => 1, FLOW = 24000;             // ms que tardan en recorrer el tubo la metamorfosis y las torsiones de la caracola
+  // Metamorfosis: por el camino hacia el fondo, círculo, cuadrado, flor y otra vez círculo. `d` es la fase, de 0 a 1.
+  const STAGES = [one, a => 0.93 * (Math.abs(Math.cos(a)) ** 5 + Math.abs(Math.sin(a)) ** 5) ** (-1 / 5), a => 0.95 * (1 + 0.12 * Math.cos(6 * a))];
+  const morph = (a, d) => {
+    const p = (d - Math.floor(d)) * STAGES.length, i = Math.floor(p) % STAGES.length, u = p - Math.floor(p), w = u * u * (3 - 2 * u);
+    return STAGES[i](a) * (1 - w) + STAGES[(i + 1) % STAGES.length](a) * w;
+  };
   const SHAPES = {
     round: { f: one, twist: 0, bend: 0 },
     square: { f: a => (Math.abs(Math.cos(a)) ** 6 + Math.abs(Math.sin(a)) ** 6) ** (-1 / 6), fit: 0.95, spinFit: 0.8, sharp: a => 1 / Math.max(Math.abs(Math.cos(a)), Math.abs(Math.sin(a))), twist: 0, bend: 0 },
@@ -51,6 +57,13 @@
     // La copia va girada lo mismo que el último anillo, así que encaja con él. Con más torsión, las esquinas de un anillo
     // taparían las casillas del anterior.
     escher: { f: a => (Math.abs(Math.cos(a)) ** 6 + Math.abs(Math.sin(a)) ** 6) ** (-1 / 6), fit: 0.95, spinFit: 0.8, sharp: a => 1 / Math.max(Math.abs(Math.cos(a)), Math.abs(Math.sin(a))), twist: Math.PI / 4, bend: 0, core: 76 },
+    // El mismo infinito en un cilindro recto.
+    vortex: { f: one, twist: 0, bend: 0, core: 76 },
+    // Redondo y curvado: cada copia sale desviada y girada respecto a la anterior, como las vueltas de una caracola.
+    // Además, `wind` lo retuerce por el camino hacia un lado, hacia el contrario y otra vez hacia el primero.
+    shell: { f: one, twist: 0.8, wind: 0.5, bend: 0.9, core: 112 },
+    // La sección cambia con la profundidad y acaba como empezó, así que la copia del fondo encaja.
+    morph: { f: a => morph(a, 0), morph, fit: 0.93, spinFit: 0.85, twist: Math.PI / 4, bend: 0, core: 76 },
   };
 
   class View {
@@ -62,6 +75,7 @@
       this.opts = { ghost: true, modern: true, effects: true, tilt: true, smooth: true, round: true, turn: false, shape: 'round' };
       this.layers = {};            // partes ya dibujadas que se reutilizan mientras no cambien
       this.stamp = 0;
+      this.flow = 0;               // fase de la metamorfosis o de la caracola, que avanza despacio
       this.shape = SHAPES.round;
       this.sway = [0, 0];
       this.eye = 0;                // 3D: lo que se desplaza el fondo para este ojo (0, sin 3D)
@@ -174,24 +188,37 @@
     }
     // Punto de la pared del tubo en la columna c, a la profundidad que corresponde al radio r.
     at(c, r) {
-      const [x, y] = this.center(r), a = this.angle(c, r), q = r * this.wall(c) * (1 - this.lift);
+      const [x, y] = this.center(r), a = this.angle(c, r), q = r * this.wall(c, r) * (1 - this.lift);
       return [x + Math.cos(a) * q, y + Math.sin(a) * q];
     }
     // Lo mismo para las esquinas del tubo poligonal.
     vertex(c, r) { return this.at(c, this.shape.f === one ? r / Math.cos(Math.PI / this.board.s.cols) : r); }
-    // Cuánto se aleja la pared del centro en esa columna: 1 en el cilindro.
-    wall(c) {
-      const { f, sharp = f, fit, spinFit } = this.shape;
-      return f === one ? 1 : (this.opts.round ? f : sharp)(((c - 0.5) / this.board.s.cols) * TAU) * (this.opts.turn ? (sharp === f || this.opts.round ? spinFit : spinFit * 0.89) : this.opts.small && sharp !== f ? 0.84 : fit);
+    // Cuánto se aleja la pared del centro en esa columna, a la profundidad del radio r: 1 en el cilindro.
+    wall(c, r = 397) {
+      const { f, sharp = f, fit, spinFit, morph } = this.shape, a = ((c - 0.5) / this.board.s.cols) * TAU;
+      if (morph) return morph(a, this.along(r) + this.flow) * (this.opts.turn ? spinFit : this.opts.small ? 0.84 : fit);
+      return f === one ? 1 : (this.opts.round ? f : sharp)(a) * (this.opts.turn ? (sharp === f || this.opts.round ? spinFit : spinFit * 0.89) : this.opts.small && sharp !== f ? 0.84 : fit);
     }
     // Centro del anillo de radio r: se desplaza con la inclinación del tubo y con sus curvas.
     center(r) {
-      const d = 1 - r / 397, b = this.shape.bend ? d * d * this.shape.bend : 0;
+      const d = 1 - r / 397, b = this.curve(r);
       return [C + (this.lean[0] + this.eye) * d + b * this.sway[0], C + this.lean[1] * d + b * this.sway[1]];
     }
+    // Cuánto se ha desviado la curva a esa profundidad. En el infinito acaba recta, para seguir sin codo en la copia.
+    curve(r) {
+      const { bend, core } = this.shape, d = 1 - r / 397, u = core ? d / (1 - core / 397) : 0;
+      return bend && bend * (core ? u * u * (3 - 2 * u) : d * d);
+    }
+    // En los tubos infinitos, qué parte de cada repetición se lleva recorrida: 0 en la boca y 1 en el fondo.
+    along(r) { return Math.log(397 / r) / Math.log(397 / this.shape.core); }
     angle(c, r = 397) { return ((c - 0.5) / this.board.s.cols) * TAU + this.spin + this.twisted(r) - Math.PI / 2; }
     // Cuánto se ha retorcido el tubo a la profundidad del radio r.
-    twisted(r) { const { twist, core } = this.shape; return twist && twist * (core ? Math.log(397 / r) / Math.log(397 / core) : 1 - r / 397); }
+    twisted(r) {
+      const { twist, core, wind } = this.shape;
+      if (!twist || !core) return twist && twist * (1 - r / 397);
+      const d = this.along(r);
+      return twist * d + (wind ? wind * (Math.sin((d + this.flow) * TAU) - Math.sin(this.flow * TAU)) : 0);
+    }
     // Columna del tubo que hay bajo un punto del lienzo (para el ratón).
     columnAt(x, y) {
       const { cols } = this.board.s, turn = ([cx, cy], r) => Math.atan2(y - cy, x - cx) + Math.PI / 2 - this.spin - this.twisted(r);
@@ -199,7 +226,7 @@
       for (let i = 0; i < 12; i++) {
         const m = this.center(r);
         a = turn(m, r);
-        r = clamp((r + Math.hypot(x - m[0], y - m[1]) / this.wall((a / TAU) * cols + 0.5)) / 2, 40, 397);
+        r = clamp((r + Math.hypot(x - m[0], y - m[1]) / this.wall((a / TAU) * cols + 0.5, r)) / 2, 40, 397);
       }
       return Math.floor(((((a / TAU + 0.5 / cols) % 1) + 1) % 1) * cols);
     }
@@ -492,7 +519,7 @@
       const mid = this.tube && this.center(this.radius(i)), out = this.tube ? Math.atan2(y - mid[1], x - mid[0]) : -Math.PI / 2;
       for (let n = 0; n < 3; n++) {
         const a = out + (Math.random() - 0.5) * (this.tube ? 1.6 : TAU), sp = 90 + Math.random() * 330;
-        this.sparks.push({ d: this.tube ? 1 - this.radius(i + 0.5) / 397 : 0, x, y, vx: Math.cos(a) * sp, vy: Math.sin(a) * sp, life: 0.45 + Math.random() * 0.4, age: 0, size: 3 + Math.random() * 6, color });
+        this.sparks.push({ k, v, d: this.tube ? 1 - this.radius(i + 0.5) / 397 : 0, x, y, vx: Math.cos(a) * sp, vy: Math.sin(a) * sp, life: 0.45 + Math.random() * 0.4, age: 0, size: 3 + Math.random() * 6, color });
       }
     }
 
@@ -518,6 +545,7 @@
       this.shape = SHAPES[this.opts.shape] ?? SHAPES.round;
       // Las curvas se mueven despacio; sin efectos se quedan quietas.
       const flow = effects ? t : 0;
+      this.flow = this.shape.morph || this.shape.wind ? (flow / FLOW) % 1 : 0;
       this.sway = [Math.cos(flow / 5200) * 115, Math.sin(flow / 3900 - 0.7) * 90];
       this.turnTo(half, fresh, sec);
       this.spin = this.tube ? (1 - intro) * -0.9 + this.turn : 0;
@@ -528,7 +556,7 @@
       this.lean = this.lean.map((v, i) => (Math.abs(to[i] - v) < 0.12 ? to[i] : v + (to[i] - v) * (1 - Math.exp(-sec * 3.5))));
       this.pulse *= Math.exp(-sec * 3);
 
-      const still = [w, this.stamp, intro, this.lean, this.spin, this.shape.bend ? this.sway : 0, this.opts.shape, this.opts.turn, this.eye, this.solid].join();
+      const still = [w, this.stamp, intro, this.lean, this.spin, this.shape.bend ? this.sway : 0, this.flow, this.opts.shape, this.opts.turn, this.eye, this.solid].join();
       this.layer('well', intro < 1 ? null : still, () => this.drawWell(intro));
       if (this.tube) this.drawCore();
       if (hidden) { this.keepCopy(); return; }
@@ -914,5 +942,5 @@
     });
   }
 
-  Object.assign(T, { SHAPES, colors: { rgb, mix, degrade }, View, PRESETS, drawNext, drawMap, CANVAS: SIZE });
+  Object.assign(T, { SHAPES, FLOW, colors: { rgb, mix, degrade }, View, PRESETS, drawNext, drawMap, CANVAS: SIZE });
 })();

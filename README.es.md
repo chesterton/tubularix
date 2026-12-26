@@ -20,7 +20,7 @@ Tubularix nació en 2008 como un juego de escritorio hecho en C++ y Qt. Esta es 
 
 <table>
   <tr>
-    <td width="50%"><img src="docs/img/escher-neon.webp" alt="Tubo cuadrado que se retuerce sin fin hacia una copia de sí mismo, en colores neón"><br><b>Infinito, a lo Escher.</b> En el fondo del tubo hay otro tubo, con tu propia partida dentro.</td>
+    <td width="50%"><img src="docs/img/escher-neon.webp" alt="Tubo cuadrado que se retuerce sin fin hacia una copia de sí mismo, en colores neón"><br><b>Infinito, a lo Escher.</b> En el fondo del tubo hay otro tubo, con tu propia partida dentro. También en redondo, en caracola y en una metamorfosis de círculo a cuadrado y a flor.</td>
     <td width="50%"><img src="docs/img/flower.webp" alt="Tubo con forma de flor de seis pétalos y bloques con gradiente"><br><b>Flor.</b> Seis pétalos, aquí con los bloques en gradiente.</td>
   </tr>
   <tr>
@@ -59,7 +59,7 @@ También están el cilindro de siempre y un tubo cuadrado. Cualquier forma combi
 | **Mando** | Conéctalo y pulsa cualquier botón. Los menús también se manejan con él |
 | **Steam Deck** | En el navegador, con sus propios controles |
 | **Pantalla 3D** | Pulsa <kbd>3</kbd>: lado a lado, arriba y abajo, o gafas rojo y cian |
-| **Gafas de realidad virtual** | Abre la página en el navegador de las gafas y elige «Entrar en realidad virtual». Probado en unas Pico 4 |
+| **Gafas de realidad virtual** | Abre la página en el navegador de las gafas y elige «Entrar en realidad virtual». Dos jugadores, cooperativo, online, epílogo, formas, colores y música: todo está en un menú, sin quitárselas. Probado en unas Pico 4 |
 
 <p align="center"><img src="docs/img/phone.webp" width="260" alt="Tubularix en un móvil, con botones táctiles"></p>
 

@@ -47,7 +47,7 @@ const { chromium } = require('/opt/node-tools/node_modules/playwright');
   }
   if (part === 'looks') {
     const p = await open('t3d'); await p.click('#play'); await p.keyboard.press('Digit3'); let i = 0;
-    for (const [mode, rules, shape, look] of [[0, 'tetris', 'flower', 'gradient'], [0, 'tetris', 'escher', 'modern'], [1, 'tetris', 'bend', 'modern'], [0, 'columns', 'square', 'gradient'], [4, 'columns', 'round', 'modern'], [5, 'tetris', 'round', 'classic']]) {
+    for (const [mode, rules, shape, look] of [[0, 'tetris', 'flower', 'gradient'], [0, 'tetris', 'escher', 'modern'], [0, 'tetris', 'shell', 'gradient'], [0, 'tetris', 'morph', 'modern'], [1, 'tetris', 'bend', 'modern'], [0, 'columns', 'square', 'gradient'], [4, 'columns', 'round', 'modern'], [5, 'tetris', 'round', 'classic']]) {
       await p.evaluate(a => { const c = Tubularix.debug.cfg; c.game.mode = a[0]; c.game.rules = a[1]; c.game.custom = false; c.video.shape = a[2]; c.video.look = a[3]; }, [mode, rules, shape, look]);
       await p.keyboard.press('KeyR'); await p.waitForTimeout(900);
       await p.evaluate(() => { const s = Tubularix.debug.match.boards[0].s, { rows, cols } = s; for (let r = rows - 5; r < rows; r++) for (let c = 0; c < cols; c++) s.grid[r * cols + c] = (c * 7 + r * 3) % 5 ? 1 + (c + r) % 6 : 0; }); await p.waitForTimeout(250);

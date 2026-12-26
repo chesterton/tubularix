@@ -1,6 +1,6 @@
-# Tubularix 1.3: instalarlo y jugar en 3D, en realidad virtual y en la Steam Deck
+# Tubularix 1.7: instalarlo y jugar en 3D, en realidad virtual y en la Steam Deck
 
-Novedades de la 1.3: en realidad virtual, el centro del tubo ya no parpadea y la nitidez "Máxima" suaviza los bordes en las gafas que no dejan subir la resolución. Las reglas no cambian: de la 1.0 a la 1.3, todas pueden jugar juntas online.
+Novedades de la 1.7: en realidad virtual se pueden animar las formas y los récords se guardan en el momento, con tu nombre. El infinito redondo ya no se retuerce, y la caracola lo hace hacia un lado y hacia el otro. Las reglas no cambian: de la 1.0 a la 1.7, todas pueden jugar juntas online.
 
 Se juega en <https://tubularix.sourceforge.net/tubularixJS/tubularix.html>.
 
@@ -17,7 +17,7 @@ No hay que instalar nada ni usar el ordenador.
 
 1. En las gafas, abre el navegador de PICO (PICO Browser).
 2. Entra en `https://tubularix.sourceforge.net/tubularixJS/tubularix.html`. Tiene que empezar por **https**.
-3. En el menú del juego, elige el modo y pulsa **"Entrar en realidad virtual"**. Si el navegador pide permiso, acéptalo.
+3. En el menú del juego, pulsa **"Entrar en realidad virtual"**. Si el navegador pide permiso, acéptalo.
 4. Hay una cuenta atrás y empieza la partida, con el tubo delante de ti.
 
 | Mando de las Pico | Qué hace |
@@ -29,9 +29,24 @@ No hay que instalar nada ni usar el ordenador.
 | Gatillo | Soltar la pieza |
 | Botón lateral | Pausa |
 | Pulsar el joystick | Centrar el tubo delante de ti |
-| En pausa: gatillo / B o Y | Continuar / salir de la realidad virtual |
+| En el menú: gatillo / B o Y | Aceptar (de entrada, continuar) / volver atrás o, en la primera página, salir de la realidad virtual |
+| Al terminar: gatillo / A o X | Jugar otra vez / epílogo |
 
-Para cambiar de modo, colores o forma del tubo, sal de la realidad virtual, cámbialo y vuelve a entrar. La distancia del tubo está en Opciones > 3D.
+**Menú dentro de la realidad virtual:** al pulsar el botón lateral, el juego se pausa y sale el menú. Se elige apuntando con el mando o con el joystick arriba y abajo; se cambia con el gatillo, señalando la flecha izquierda o la derecha, o con el joystick a los lados. En la primera página están el aspecto, la distancia, la profundidad del tubo y la música, y el tubo cambia en el momento. "Tipo de juego" y "Jugar online" abren sus propias páginas. Al terminar una partida, el botón lateral abre el mismo menú.
+
+**Profundidad del tubo:** de 50 a 200 %. Con más, el tubo es más largo y el fondo queda más lejos; con menos, más corto. 100 % es la de siempre. Solo cambia cómo se ve.
+
+**Animar las formas:** viene apagado. Al encenderlo, el tubo con curvas, la caracola y la metamorfosis se mueven como en la pantalla. Si te marea, apágalo.
+
+**Récords:** al terminar, el récord se guarda solo, con el último nombre que hayas usado. En "Mejores puntuaciones" ves la lista y puedes escribir tu nombre con el mando; el récord que acabas de hacer cambia con él.
+
+**Epílogo:** al perder, pulsa A o X. Con el joystick a los lados se retrocede o avanza una pieza, y si lo mantienes, rebobina. Con el gatillo se juega desde ahí, y con B o Y se sale sin cambiar nada. El récord de la partida se guarda antes.
+
+**Dos jugadores:** en Tipo de juego. Puedes jugar contra la IA, contra otra persona o en cooperativo, con las mismas opciones que fuera. Si los dos sois personas en las mismas gafas, el mando derecho es del jugador 1 y el izquierdo, del jugador 2.
+
+**Online:** en Jugar online. "Crear partida" enseña un código de seis letras para decírselo al otro; "Unirse con un código" abre un teclado de letras para apuntarlas con el mando. El otro puede jugar con gafas, en un ordenador o en el móvil. Al terminar, el gatillo pide la revancha.
+
+Por comodidad, en realidad virtual no hay temblor, ni inclinación, ni giro del escenario, y las formas están quietas si no las animas.
 
 **Nitidez:** en Opciones > 3D > Nitidez en realidad virtual. Las Pico 4 fijan ellas la resolución (1440 × 1584 píxeles por ojo), así que ahí "Normal" y "Alta" se ven igual. "Máxima" dibuja la imagen más grande, a 2160 × 2376, y la reduce: no da más resolución, pero los bordes quedan más limpios. Si las gafas no dan abasto, el juego deja de hacerlo solo, a los pocos segundos. Se aplica al volver a entrar.
 

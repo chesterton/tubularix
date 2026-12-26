@@ -20,7 +20,7 @@ Tubularix was born in 2008 as a desktop game written in C++ and Qt. This is the 
 
 <table>
   <tr>
-    <td width="50%"><img src="docs/img/escher-neon.webp" alt="Square tube twisting endlessly into a copy of itself, in neon colours"><br><b>Infinite, Escher style.</b> At the bottom of the tube there is another tube, with your own game inside.</td>
+    <td width="50%"><img src="docs/img/escher-neon.webp" alt="Square tube twisting endlessly into a copy of itself, in neon colours"><br><b>Infinite, Escher style.</b> At the bottom of the tube there is another tube, with your own game inside. It also comes round, as an endless seashell, and morphing from circle to square to flower.</td>
     <td width="50%"><img src="docs/img/flower.webp" alt="Tube shaped like a six-petal flower, with gradient blocks"><br><b>Flower.</b> Six petals, here with gradient blocks.</td>
   </tr>
   <tr>
@@ -59,7 +59,7 @@ There is also the classic cylinder and a square tube. Any shape goes with any of
 | **Gamepad** | Plug it in and press any button. The menus work with it too |
 | **Steam Deck** | In the browser, with its own controls |
 | **3D display** | Press <kbd>3</kbd>: side by side, top and bottom, or red and cyan glasses |
-| **VR headset** | Open the page in the headset's browser and choose "Enter virtual reality". Tested on a Pico 4 |
+| **VR headset** | Open the page in the headset's browser and choose "Enter virtual reality". Two-player, co-op and online games, the epilogue, shapes, colours and music are all in a menu inside the headset. Tested on a Pico 4 |
 
 <p align="center"><img src="docs/img/phone.webp" width="260" alt="Tubularix on a phone, with touch buttons"></p>
 
