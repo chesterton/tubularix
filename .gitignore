@@ -1,0 +1,6 @@
+# Lo genera build.py
+/tubularix.html
+/web/
+__pycache__/
+node_modules/
+*.zip

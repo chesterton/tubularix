@@ -1,0 +1,42 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<title>Tubularix</title>
+<meta name="claude:search" content="Tubularix, a falling-block puzzle game seen from inside a tube: pieces fall towards the glowing core and full rings are cleared. Six modes, Tetris or Columns rules, one or two players on one browser with keyboard, mouse or gamepads, custom grid and colours. Dark teal tunnel with a warm light at its centre.">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<!-- Tubularix para el navegador. Copyright (C) 2008-2011 Miguel Escudero Gestal. GNU GPL v3 o posterior: https://www.gnu.org/licenses/gpl-3.0.html -->
+<style>/*{{fonts}}*/
+/*{{style.css}}*/</style>
+</head>
+<body>
+<canvas id="back" aria-hidden="true"></canvas>
+<header id="bar">
+  <button id="logo" class="logo">Tubularix</button>
+  <nav>
+    <button data-do="restart" data-t="newGame"></button>
+    <button data-do="home" data-t="gameType"></button>
+    <button data-do="scores" data-t="scores"></button>
+    <button data-do="options" data-t="options"></button>
+    <button data-do="help" data-t="help"></button>
+    <button data-do="fullscreen" data-t="fullscreen"></button>
+  </nav>
+  <div class="quick">
+    <button data-do="togglePause" data-name="pause"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 5v14M17 5v14"/></svg></button>
+    <button data-do="home" data-name="gameType"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6h16M4 12h16M4 18h16"/></svg></button>
+  </div>
+</header>
+<main id="stage"></main>
+<section id="epi" hidden></section>
+<div id="touch" hidden></div>
+<dialog id="home" class="sheet left"></dialog>
+<dialog id="options" class="sheet right"></dialog>
+<dialog id="scores" class="card"></dialog>
+<dialog id="replays" class="card"></dialog>
+<dialog id="online" class="card"></dialog>
+<dialog id="help" class="card"></dialog>
+<script>
+/*{{scripts}}*/
+</script>
+</body>
+</html>

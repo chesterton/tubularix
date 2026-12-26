@@ -1,0 +1,1 @@
+require('./lib').run({}, async (p, ok) => { ok('archivo local: contexto seguro y WebHID', await p.evaluate(() => isSecureContext && Tubularix.debug.pads.canDirect)); ok('sin peticiones externas', await p.evaluate(() => performance.getEntriesByType('resource').filter(r => !r.name.startsWith('data:')).length === 0)); });

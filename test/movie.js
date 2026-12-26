@@ -1,0 +1,13 @@
+// Repeticiones, sin navegador: guardar y volver a jugar da lo mismo; los textos manipulados se rechazan.
+const T = (globalThis.Tubularix = {}), S = `${__dirname}/../src`;
+for (const f of ['pieces', 'engine', 'ai', 'replay', 'movie']) require(`${S}/${f}.js`);
+const ok = (n, v, x = '') => console.log(v ? 'ok  ' : 'FALLO', n, x);
+const play = (seed, players, rules, mode, level, max = 1e9) => { const m = new T.Match({ players, rules, mode, ...T.defaultSize(mode, rules), startLevel: 5, gradual: true, style: seed % 4, samePieces: true, sendLines: true, gemColors: 5, seed: seed * 7919 }); m.who = players === 2 ? ['human', 'normal'] : ['human']; m.log = []; m.onOrder = (...o) => m.log.push(o); const bots = m.boards.map(() => new T.AI(level)), hands = m.boards.map((_, i) => m.pilot(i)); while (!m.s.over && m.s.tick < max) { bots.forEach((b, i) => { if (Math.random() < 0.6 || level !== 'normal') b.tick(hands[i]); }); if (Math.random() < 0.01) hands[0].moveTo(3); m.step(); } if (!m.s.over) m.boards.forEach(b => b.stop()); return m; };
+let bad = 0, sizes = [], texts = [];
+for (let n = 1; n <= 24; n++) { const m = play(n, 1 + (n % 2), n % 3 ? 'tetris' : 'columns', n % 6, 'normal', 40000); if (!m.s.over || m.s.tick >= 40000) continue; const text = T.Movie.pack(m, m.log), r = T.Movie.load(text); texts.push(text); sizes.push([Math.round(m.s.tick / 200), text.length]); const s = x => JSON.stringify(x.boards.map(b => b.s.grid)); if (!r || r.old || s(r.match) !== s(m)) { bad++; console.log(n, r && r.old); } }
+ok('repeticiones iguales', !bad && sizes.length > 8, `${sizes.length}; segundos y letras: ${sizes.slice(0, 5).join(' | ')}`);
+let crash = 0, passed = 0; const L = 'ABCxyz019-_.'; for (let i = 0; i < 1500; i++) { const t = texts[i % texts.length], k = Math.floor(Math.random() * t.length), bad = i % 3 ? t.slice(0, k) + L[i % 12] + t.slice(k + 1) : t.slice(0, k); try { const r = i % 25 ? T.Movie.info(bad) : T.Movie.load(bad); if (r && !r.old) passed++; } catch (e) { crash++; if (crash < 3) console.log(e.stack); } }
+ok('textos estropeados: nunca revienta', !crash, `${passed} seguían valiendo`);
+const h = o => `TUBULARIX1.${btoa(JSON.stringify(o)).replace(/=+$/, '')}.`; ok('cabeceras falsas', [null, 1, {}, { cfg: { rules: 'constructor' } }, { cfg: { rules: 'tetris', players: 1, mode: 0, rows: 1e9, cols: 12, startLevel: 1, style: 0, gemColors: 5, seed: 1 } }].every(o => T.Movie.load(h(o)) === null) && T.Movie.load('hola') === null);
+// una hora
+const m = play(5, 1, 'tetris', 0, 'fast', 1), log = []; const t0 = Date.now(), c = new T.Match(m.cfg), tape = new T.Tape(Infinity); for (let i = 0; i < 720000; i++) { c.boards[0].s.timer.left = 9; c.step(); tape.record(c, [0]); } console.log('una hora de pasos con cinta:', Date.now() - t0, 'ms');

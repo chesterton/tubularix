@@ -1,0 +1,8 @@
+// Forma infinita: en pausa la copia del fondo tampoco enseña la partida. Colores nuevos y borde del centro.
+require('./lib').run({}, async (p, ok) => {
+  await p.click('#play'); await p.evaluate(() => { Tubularix.debug.cfg.video.shape = 'escher'; }); await p.keyboard.press('KeyR'); await p.waitForTimeout(800);
+  const vivid = () => p.evaluate(() => { const v = Tubularix.debug.seats[0].view, z = v.canvas.width / 835, r = 60 * z, c = 417.5 * z, d = v.ctx.getImageData(c - r, c - r, 2 * r, 2 * r).data; let n = 0; for (let i = 0; i < d.length; i += 4) if (Math.max(d[i], d[i + 1], d[i + 2]) > 130) n++; return n; });
+  await p.evaluate(() => { const s = Tubularix.debug.match.boards[0].s; for (let k = 13 * 12; k < s.grid.length; k++) s.grid[k] = k % 11 ? 1 + k % 7 : 0; }); await p.waitForTimeout(200); const a = await vivid(); await p.keyboard.press('KeyP'); await p.waitForTimeout(200); const b = await vivid(); ok('la copia se ve jugando y no en pausa', a > 50 && b === 0, `${a} ${b}`);
+  let n = 0; for (const [preset, shape] of [['tunnel', 'round'], ['neon', 'round'], ['print', 'flower'], ['print', 'bend']]) { await p.evaluate(([c, s]) => { Tubularix.debug.cfg.colors.preset = c; Tubularix.debug.cfg.video.shape = s; }, [preset, shape]); await p.keyboard.press('KeyR'); await p.waitForTimeout(700); await p.evaluate(() => { const s = Tubularix.debug.match.boards[0].s; for (let k = 14 * 12; k < s.grid.length; k++) s.grid[k] = k % 5 ? 1 + k % 7 : 0; s.cur.y = 3; }); await p.waitForTimeout(250); await p.screenshot({ path: `/tmp/work/e${n++}.png` }); }
+  await p.click('[data-do=options]'); await p.click('#tab-video'); await p.waitForTimeout(400); await p.screenshot({ path: '/tmp/work/e4.png' });
+});

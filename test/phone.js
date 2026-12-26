@@ -1,0 +1,3 @@
+require('./lib').run({ viewport: { width: 390, height: 780 }, hasTouch: true, isMobile: true, deviceScaleFactor: 2 }, async (p, ok) => {
+  await p.waitForTimeout(300); await p.screenshot({ path: '/tmp/work/m1.png' }); ok('sin desbordar', await p.evaluate(() => document.documentElement.scrollWidth <= innerWidth)); await p.tap('#play'); await p.waitForTimeout(700); const x = await p.evaluate(() => Tubularix.debug.match.boards[0].s.cur.x); await p.tap('[data-a=right]'); ok('botón táctil', x !== await p.evaluate(() => Tubularix.debug.match.boards[0].s.cur.x)); await p.waitForTimeout(300); await p.screenshot({ path: '/tmp/work/m2.png' });
+});
