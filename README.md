@@ -59,7 +59,7 @@ There is also the classic cylinder and a square tube. Any shape goes with any of
 | **Gamepad** | Plug it in and press any button. The menus work with it too |
 | **Steam Deck** | In the browser, with its own controls |
 | **3D display** | Press <kbd>3</kbd>: side by side, top and bottom, or red and cyan glasses |
-| **VR headset** | Open the page in the headset's browser and choose "Enter virtual reality". Tested on a Pico 4 |
+| **VR headset** | Open the page in the headset's browser and choose "Enter virtual reality". Shapes, colours, music and game mode can be changed from a menu inside the headset. Tested on a Pico 4 |
 
 <p align="center"><img src="docs/img/phone.webp" width="260" alt="Tubularix on a phone, with touch buttons"></p>
 

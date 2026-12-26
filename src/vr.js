@@ -1,29 +1,55 @@
 /* Realidad virtual con WebXR y WebGL 2: la misma partida, con el tablero construido en 3D delante del jugador.
    Usa el estado del motor y el de cada View (posición visual, destellos, colores); no cambia ninguna regla.
-   Para no marear, aquí no hay temblor, ni tubo inclinado, ni escenario giratorio, y las curvas están quietas.
+   El aspecto es el de Opciones: formas, colores, estilo de los bloques y efectos. Para no marear, aquí no hay temblor, ni tubo
+   inclinado, ni escenario giratorio, y las curvas están quietas.
    Medidas en metros. El jugador mira hacia -z y la boca del tubo queda a MOUTH de sus ojos. */
 (() => {
   const T = Tubularix, TAU = Math.PI * 2, { rgb, mix, degrade } = T.colors;
   const MOUTH = 0.95, RADIUS = 0.62, DEEP = 0.2, HIGH = 0.055, FLOATS = 12, FINE = 2;      // FINE: píxeles de los rótulos por cada uno de sus medidas
   const GLOW = [0.35, 0.6, 0.8, 0.6, 0.35, 0.15], BAND = 0.006;      // aro del fondo
+  const LONG = 2.6, COPIES = [1, 0.72, 0.52, 0.37], INNER = BAND * GLOW.length;        // lo que sigue el tubo más allá del fondo, y las repeticiones del infinito
   const clamp = (v, a, b) => Math.min(b, Math.max(a, v)), ease = t => 1 - (1 - t) ** 3;
 
   /* ---------- Matrices, por columnas ---------- */
   const mul = (a, b) => { const o = new Float32Array(16); for (let c = 0; c < 4; c++) for (let r = 0; r < 4; r++) for (let k = 0; k < 4; k++) o[c * 4 + r] += a[k * 4 + r] * b[c * 4 + k]; return o; };
+  const roll = (z, turn) => { const c = Math.cos(turn), s = Math.sin(turn); return new Float32Array([c, s, 0, 0, -s, c, 0, 0, 0, 0, 1, 0, 0, 0, z, 1]); };        // girado sobre su eje y más lejos
+  const WORLD = roll(0, 0);
   const place = (x, y, z, turn = 0) => { const c = Math.cos(turn), s = Math.sin(turn); return new Float32Array([c, 0, -s, 0, 0, 1, 0, 0, s, 0, c, 0, x, y, z, 1]); };
 
   const VERT = `#version 300 es
     layout(location=0) in vec3 pos; layout(location=1) in vec3 nor; layout(location=2) in vec4 col; layout(location=3) in vec2 cell;
-    uniform mat4 model, view, proj; out vec4 c; out vec2 g; out vec3 p, n;
-    void main() { vec4 q = view * model * vec4(pos, 1.); p = q.xyz; n = mat3(view) * mat3(model) * nor; c = col; g = cell; gl_Position = proj * q; }`;
-  // mode 0: pared con rejilla; 1: bloque con luz; 2: color liso; 3: panel con textura.
+    uniform mat4 model, view, proj; out vec4 c; out vec2 g; out vec3 p, n; out float z;
+    void main() { vec4 q = view * model * vec4(pos, 1.); p = q.xyz; n = mat3(view) * mat3(model) * nor; c = col; g = cell; z = -pos.z; gl_Position = proj * q; }`;
+  // mode 0: pared con rejilla; 1: bloque; 2: color liso; 3: panel con textura.
+  // look: 0 plano, 1 relieve, 2 gradiente. kind: brillo redondeado, joya en el pozo, sentido de la luz.
+  // hot: luz que sale del fondo al hacer líneas; wave: profundidad y fuerza de la onda; tone: cuánto se atenúan las repeticiones del infinito.
   const FRAG = `#version 300 es
-    precision highp float; in vec4 c; in vec2 g; in vec3 p, n; uniform int mode; uniform vec4 line; uniform sampler2D tex; out vec4 o;
+    precision highp float; in vec4 c; in vec2 g; in vec3 p, n; in float z; uniform int mode, look; uniform vec4 line, hot; uniform vec3 kind; uniform vec2 wave, range; uniform float tone, reveal; uniform sampler2D tex; out vec4 o;
+    vec3 lights(vec3 v) {
+      float k = clamp((z - range.x) / (range.y - range.x), 0., 1.), d = (z - wave.x) / .09;
+      v += hot.rgb * hot.a * k * k + vec3(1., .96, .88) * wave.y * exp(-d * d);
+      return v * tone * (1. - smoothstep(reveal - .5, reveal, z));
+    }
     void main() {
       if (mode == 3) { o = texture(tex, g); return; }
       o = c;
-      if (mode == 0) { vec2 w = fwidth(g), d = abs(fract(g - .5) - .5), a = 1. - smoothstep(w * .5, w * 1.5, d - .006); o.rgb = mix(o.rgb, line.rgb, line.a * max(a.x, a.y) * clamp(1.4 - 2.5 * max(w.x, w.y), 0., 1.)); }
-      if (mode == 1) { vec3 l = normalize(-p + vec3(0., .5, 0.)), m = normalize(n); float k = max(dot(m, l), 0.), s = pow(max(dot(reflect(-l, m), normalize(-p)), 0.), 24.); o.rgb = o.rgb * (.62 + .5 * k) + s * .16 * (1. - smoothstep(1.2, 2.6, length(p))); }        // el brillo se apaga al fondo, donde no cabe en un píxel
+      if (mode == 2) { o.rgb = c.a < .995 ? c.rgb * tone : lights(c.rgb); return; }
+      if (mode == 0) { vec2 w = fwidth(g), d = abs(fract(g - .5) - .5), a = 1. - smoothstep(w * .5, w * 1.5, d - .006); o.rgb = mix(o.rgb, min(line.rgb * c.a, 1.), line.a * max(a.x, a.y) * clamp(1.4 - 2.5 * max(w.x, w.y), 0., 1.)); }
+      if (mode == 1) {
+        vec3 b = c.rgb, l = normalize(-p + vec3(0., .5, 0.)), m = normalize(n); float k = max(dot(m, l), 0.), s = pow(max(dot(reflect(-l, m), normalize(-p)), 0.), 24.) * (1. - smoothstep(1.2, 2.6, length(p)));        // el brillo se apaga al fondo, donde no cabe en un píxel
+        float v = kind.z > .5 ? g.y : 1. - g.y;                // 0 hacia fuera (o arriba, en el pozo) y 1 hacia dentro
+        if (look == 2) {
+          float t = kind.y > .5 ? min(length(vec2(g.x, v) - .4) * 1.35, 1.) : v;
+          vec3 deep = vec3(b.r * .62 + b.b * .1, b.g * .5, b.b * .75 + b.r * .12) * .82;
+          b = t < .5 ? mix(mix(b, vec3(1.), .55), b, t * 2.) : mix(b, deep, t * 2. - 1.);
+          o.rgb = b * (.72 + .33 * k) + s * .1;
+        } else if (look == 1) {
+          if (kind.x > .5) { vec2 w = fwidth(g) + .01, e = smoothstep(vec2(.17, .62) - w, vec2(.17, .62) + w, vec2(g.x, v)) * (1. - smoothstep(vec2(.83, .76) - w, vec2(.83, .76) + w, vec2(g.x, v))); b = mix(b, vec3(1.), .27 * e.x * e.y); }
+          o.rgb = b * (.62 + .5 * k) + s * .16;
+        } else o.rgb = b;
+        o.rgb *= c.a;
+      }
+      o = vec4(lights(o.rgb), 1.);
     }`;
 
   // Reducir una imagen grande a la del visor: cuatro lecturas repartidas por cada píxel.
@@ -32,6 +58,7 @@
   const SHRINK = `#version 300 es
     precision highp float; in vec2 g; uniform sampler2D tex; out vec4 o;
     void main() { vec2 x = dFdx(g) * .25, y = dFdy(g) * .25; o = vec4((texture(tex, g + x + y) + texture(tex, g + x - y) + texture(tex, g - x + y) + texture(tex, g - x - y)).rgb * .25, 1.); }`;
+  const TOP = 64, STEP = menu => Math.min(50, (760 - TOP - 50) / menu.length);      // filas del menú, en píxeles
   const FULL = 2160, SLOW = 1.3;      // píxeles de ancho que se buscan por ojo; cuánto se puede alargar un fotograma antes de renunciar
 
   /* Hay navegadores de visor que no dejan pedir más píxeles (en las Pico 4, siempre 1440 x 1584). Con la nitidez máxima se dibuja
@@ -91,18 +118,27 @@
       this.room = 0;
     }
     clear() { this.n = 0; return this; }
-    // Cuatro puntos seguidos, un color (0-255) y, si hace falta, las coordenadas de rejilla o textura de cada uno.
+    // Cuatro puntos seguidos, un color (0-255) o uno por punto, y, si hace falta, las coordenadas de rejilla o textura de cada uno.
     quad(a, b, c, d, color, alpha = 1, cells = null) {
-      const at = this.n * FLOATS;
+      let at = this.n * FLOATS;
       if (at + FLOATS * 4 > this.v.length) { const v = new Float32Array(this.v.length * 2); v.set(this.v); this.v = v; }
-      const ux = c[0] - a[0], uy = c[1] - a[1], uz = c[2] - a[2], wx = d[0] - b[0], wy = d[1] - b[1], wz = d[2] - b[2];
+      const ux = c[0] - a[0], uy = c[1] - a[1], uz = c[2] - a[2], wx = d[0] - b[0], wy = d[1] - b[1], wz = d[2] - b[2], v = this.v, many = color[0].length;
       let nx = uy * wz - uz * wy, ny = uz * wx - ux * wz, nz = ux * wy - uy * wx;
-      const len = Math.hypot(nx, ny, nz) || 1;
-      nx /= len; ny /= len; nz /= len;
       // La geometría se ve siempre desde la boca y desde dentro: la normal mira al jugador.
-      if (nx * a[0] + ny * a[1] + nz * a[2] > 0) { nx = -nx; ny = -ny; nz = -nz; }
-      [a, b, c, d].forEach((p, i) => this.v.set([p[0], p[1], p[2], nx, ny, nz, color[0] / 255, color[1] / 255, color[2] / 255, alpha, cells ? cells[i][0] : 0, cells ? cells[i][1] : 0], at + i * FLOATS));
+      const len = (Math.sqrt(nx * nx + ny * ny + nz * nz) || 1) * (nx * a[0] + ny * a[1] + nz * a[2] > 0 ? -1 : 1);
+      nx /= len; ny /= len; nz /= len;
+      for (let i = 0; i < 4; i++) {
+        const p = i === 0 ? a : i === 1 ? b : i === 2 ? c : d, q = many ? color[i] : color, w = cells && cells[i];
+        v[at++] = p[0]; v[at++] = p[1]; v[at++] = p[2]; v[at++] = nx; v[at++] = ny; v[at++] = nz;
+        v[at++] = q[0] / 255; v[at++] = q[1] / 255; v[at++] = q[2] / 255; v[at++] = q[3] ?? alpha; v[at++] = w ? w[0] : 0; v[at++] = w ? w[1] : 0;
+      }
       this.n += 4;
+    }
+    add(data) {
+      const at = this.n * FLOATS;
+      while (at + data.length > this.v.length) { const v = new Float32Array(this.v.length * 2); v.set(this.v); this.v = v; }
+      this.v.set(data, at);
+      this.n += data.length / FLOATS;
     }
     send() {
       const { gl } = this, quads = this.n / 4;
@@ -150,7 +186,9 @@
   // Un tablero construido en 3D.
   class Scene {
     constructor(gl) {
-      this.wall = new Mesh(gl); this.blocks = new Mesh(gl); this.piece = new Mesh(gl); this.glass = new Mesh(gl); this.flat = new Mesh(gl);
+      this.wall = new Mesh(gl); this.blocks = new Mesh(gl); this.piece = new Mesh(gl); this.glass = new Mesh(gl); this.flat = new Mesh(gl); this.hole = new Mesh(gl); this.drift = new Mesh(gl);
+      this.sparks = []; this.wave = [0, 0]; this.hot = [0, 0, 0, 0]; this.range = [MOUTH, 3]; this.reveal = 99; this.copies = null;
+      this.badges = [0, 1].map(i => { const p = new Panel(gl, 96, 96, 0.075); p.paint(i, g => { g.beginPath(); g.arc(48, 48, 43, 0, TAU); g.fillStyle = i ? '#0a1c2e' : '#fff'; g.fill(); g.strokeStyle = i ? '#fff' : '#0a1c2e'; g.lineWidth = 7; g.stroke(); g.fillStyle = g.strokeStyle; g.font = '800 62px Saira, sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText(i + 1, 48, 52); }); return p; });
       this.stats = new Panel(gl, 256, 384, 0.3); this.side = new Panel(gl, 256, 512, 0.32); this.note = new Panel(gl, 1024, 512, 0.95); this.pop = new Panel(gl, 512, 192, 0.55);
       this.next = [0, 1].map(() => Object.assign(document.createElement('canvas'), { width: 352, height: 352 })); this.map = document.createElement('canvas');
     }
@@ -162,30 +200,65 @@
       const { view } = this, { rows } = view.board.s, r = view.radius(k), far = view.inverted ? rows - k : k;
       return MOUTH * (1 + 0.5 * (397 / r - 1)) + 0.5 * far * DEEP * (18 / rows);
     }
+    // Con el aspecto poligonal, las paredes son planas entre columna y columna.
     at(c, k, h) {
+      const { view } = this;
+      if (view.tube && !view.opts.round) {
+        const i = Math.floor(c + 1e-7), f = c - i;
+        if (f > 1e-6) { const a = this.spot(i, k, h), b = this.spot(i + 1, k, h); return [a[0] + (b[0] - a[0]) * f, a[1] + (b[1] - a[1]) * f, a[2]]; }
+        c = i;
+      }
+      return this.spot(c, k, h);
+    }
+    spot(c, k, h) {
       const { view } = this, { cols, rows } = view.board.s;
       if (!view.tube) {
         const z = 1.55 / Math.max(rows, cols), y = (view.inverted ? k - rows / 2 : rows / 2 - k) * z;
         return [(c - cols / 2) * z, y, -MOUTH - 0.25 + h];
       }
-      const r = view.radius(k), z = this.depth(k), a = ((c - 0.5) / cols) * TAU + view.twisted(r) - Math.PI / 2, q = RADIUS * view.wall(c) - h, far = 1 - r / 397, bend = view.shape.bend ? (far * far * z) / MOUTH : 0;
-      return [Math.cos(a) * q + bend * 0.19, -Math.sin(a) * q - bend * 0.11, -z];
+      // Lo que solo depende de la fila o de la columna se calcula una vez: al hacer líneas se rehacen miles de puntos por fotograma.
+      let row = this.known.get(k), col = this.sides.get(c);
+      if (!row) {
+        const r = view.radius(k), z = this.depth(k), far = 1 - r / 397, bend = view.shape.bend ? (far * far * z) / MOUTH : 0, a = view.twisted(r) - Math.PI / 2;
+        if (this.known.size > 3000) this.known.clear();
+        this.known.set(k, (row = [z, Math.cos(a), Math.sin(a), bend * 0.19, bend * 0.11]));
+      }
+      if (!col) {
+        const wide = !view.opts.round && view.shape.f === T.SHAPES.round.f ? 1 / Math.cos(Math.PI / cols) : 1, a = ((c - 0.5) / cols) * TAU;
+        if (this.sides.size > 3000) this.sides.clear();
+        this.sides.set(c, (col = [RADIUS * view.wall(c) * wide, Math.cos(a), Math.sin(a)]));
+      }
+      const q = col[0] - h;
+      return [(col[1] * row[1] - col[2] * row[2]) * q + row[3], -(col[2] * row[1] + col[1] * row[2]) * q - row[4], -row[0]];
     }
 
-    // Bloque con los cantos biselados. Las joyas de Columns llevan el bisel mucho más ancho.
+    /* Un bloque: tres contornos (base, canto y cara) unidos por los costados. Cada contorno son dos filas de puntos, de izquierda
+       a derecha: la del lado de fuera y la de dentro. Con el aspecto redondeado llevan las esquinas curvas. */
     block(mesh, c, k, v, { glow = 0, squeeze = 0, dim = 0 } = {}) {
-      const { view } = this, gem = view.board.s.rules === 'columns', k0 = Math.max(k, 0), k1 = Math.max(k + 1, 0), { rows } = view.board.s;
+      const { view } = this, { round, modern, gradient } = view.opts, { rows, cols, rules, grid } = view.board.s, gem = rules === 'columns', k0 = Math.max(k, 0), k1 = Math.max(k + 1, 0);
       if (k1 - k0 < 0.02) return;
       let color = view.shade(view.colorOf(v), clamp(k, 0, rows - 1)).rgb;
       if (glow) color = mix(color, [255, 255, 255], Math.min(glow, 1) * 0.5);
       if (dim) color = mix(color, rgb(view.palette[8]), dim);
-      const high = view.tube ? HIGH : 0.07, e = 0.025, b = gem ? 0.26 : 0.1, mid = (k0 + k1) / 2, half = ((k1 - k0) / 2) * (1 - squeeze), n = view.tube ? 3 : 1;
-      const ring = (inset, h) => { const p = [], y = half * (1 - 2 * inset); for (let i = 0; i <= n; i++) { const x = c + inset + ((1 - 2 * inset) * i) / n; p.push([this.at(x, mid - y, h), this.at(x, mid + y, h)]); } return p; };
-      const low = ring(e, 0), edge = ring(e, high * (gem ? 0.4 : 0.72)), top = ring(b, high);
-      for (let i = 0; i < n; i++) mesh.quad(top[i][0], top[i + 1][0], top[i + 1][1], top[i][1], color);
-      for (const [p, q] of [[low, edge], [edge, top]]) {
-        for (let i = 0; i < n; i++) for (const j of [0, 1]) mesh.quad(p[i][j], p[i + 1][j], q[i + 1][j], q[i][j], color);
-        for (const i of [0, n]) mesh.quad(p[i][0], p[i][1], q[i][1], q[i][0], color);
+      const flat = !modern, high = (view.tube ? HIGH : 0.07) * (flat ? 0.35 : 1), e = 0.025, b = flat ? 0.05 : gem ? 0.26 : gradient ? 0.08 : 0.1, mid = (k0 + k1) / 2, half = ((k1 - k0) / 2) * (1 - squeeze);
+      const small = grid.length > 500, S = round ? (small ? 1 : 2) : 0, M = small ? 0 : round ? 1 : 2;
+      // Radio de las esquinas, igual a lo ancho que a lo hondo.
+      const wide = view.tube ? (TAU * RADIUS) / cols : 1, deep = view.tube ? Math.abs(this.depth(mid + 0.5) - this.depth(mid - 0.5)) * (k1 - k0) : 1, corner = (gem ? 0.42 : 0.3) * Math.min(wide, deep);
+      const ring = (inset, h) => {
+        const p = [[], []], y = half * (1 - 2 * inset), qu = round ? clamp(corner / wide - inset, 0.03, 0.49 - inset) : 0, qv = round ? clamp(corner / deep - inset, 0.03, 0.49 - inset) : 0;
+        const add = (u, t) => { const x = c + u; p[0].push([this.at(x, mid - y + t * 2 * half, h), [u, inset + t]]); p[1].push([this.at(x, mid + y - t * 2 * half, h), [u, 1 - inset - t]]); };
+        for (let i = 0; i <= S; i++) { const a = S ? (i / S) * (Math.PI / 2) : 0; add(inset + qu * (1 - Math.cos(a)), qv * (1 - Math.sin(a))); }
+        for (let i = 1; i <= M; i++) add(inset + qu + ((1 - 2 * inset - 2 * qu) * i) / (M + 1), 0);
+        for (let i = S; i >= 0; i--) { const a = S ? (i / S) * (Math.PI / 2) : 0; add(1 - inset - qu * (1 - Math.cos(a)), qv * (1 - Math.sin(a))); }
+        return p;
+      };
+      const low = ring(e, 0), edge = ring(e, high * (gem ? 0.4 : 0.72)), top = ring(b, high), n = top[0].length - 1;
+      const lit = [...color, 1], dark = [...color, flat ? 0.45 : 0.6];
+      const put = (a, b, c, d, x, y) => mesh.quad(a[0], b[0], c[0], d[0], [x, x, y, y], 1, [a[1], b[1], c[1], d[1]]);
+      for (let i = 0; i < n; i++) put(top[0][i], top[0][i + 1], top[1][i + 1], top[1][i], lit, lit);
+      for (const [p, q, tone] of [[low, edge, dark], [edge, top, lit]]) {
+        for (const j of [0, 1]) for (let i = 0; i < n; i++) put(p[j][i], p[j][i + 1], q[j][i + 1], q[j][i], tone, lit);
+        for (const i of [0, n]) put(p[0][i], p[1][i], q[1][i], q[0][i], tone, lit);
       }
     }
     pieceAt(m, x, y, fn) {
@@ -208,25 +281,37 @@
     }
 
     buildWall() {
-      const { view, wall, flat } = this, { rows, cols, mode } = view.board.s, empty = rgb(view.palette[0]), d = view.degradation;
+      const { view, wall, flat, hole, drift } = this, { rows, cols, mode } = view.board.s, { modern } = view.opts, empty = rgb(view.palette[0]), d = view.degradation;
       const rowOf = i => (mode === 1 ? rows - i : mode === 3 || mode === 5 ? rows - i - 1 : i), n = view.tube ? 5 : 1;
-      wall.clear(); flat.clear();
+      wall.clear(); flat.clear(); hole.clear(); drift.clear(); this.copies = null;
+      const ink = rgb(view.palette[9]), sum = v => v[0] + v[1] + v[2] || 1, core = view.tube && modern && view.shape.core, tiles = core && rows * cols <= 500;
       for (let i = 0; i < rows; i++) {
-        const far = (view.inverted ? rows - i : i) / rows, c = mix(degrade(empty, ...d.empty, rowOf(i)), [0, 0, 0], view.tube ? 0.72 * far : 0.25);
+        const far = (view.inverted ? rows - i : i) / rows, c = mix(degrade(empty, ...d.empty, rowOf(i)), [0, 0, 0], modern ? (view.tube ? 0.72 * far : 0.25) : 0), shine = sum(degrade(ink, ...d.grid, rowOf(i))) / sum(ink), tile = tiles && mix(c, degrade(empty, 150, 0, 0), 0.3);        // baldosas alternas
         for (let j = 0; j < cols; j++) for (let q = 0; q < n; q++) {
           const a = j + q / n, b = j + (q + 1) / n;
-          wall.quad(this.at(a, i, 0), this.at(b, i, 0), this.at(b, i + 1, 0), this.at(a, i + 1, 0), c, 1, [[a, i], [b, i], [b, i + 1], [a, i + 1]]);
+          wall.quad(this.at(a, i, 0), this.at(b, i, 0), this.at(b, i + 1, 0), this.at(a, i + 1, 0), tiles && (i + j) % 2 === 0 ? tile : c, shine, [[a, i], [b, i], [b, i + 1], [a, i + 1]]);
         }
       }
-      const rim = mix(empty, [255, 255, 255], 0.25);
+      const rim = modern ? mix(empty, [255, 255, 255], 0.25) : ink;
       if (view.tube) {
-        const near = view.inverted ? rows : 0, end = view.inverted ? 0 : rows, N = cols * n, m = 1 / n, middle = this.at(0, end, 0), other = this.at(cols / 2, end, 0), hub = middle.map((v, i) => (v + other[i]) / 2);
+        const near = view.inverted ? rows : 0, end = view.inverted ? 0 : rows, N = cols * n, m = 1 / n, middle = this.at(0, end, 0), other = this.at(cols / 2, end, 0), hub = middle.map((v, i) => (v + other[i]) / 2), black = [0, 0, 0];
+        const back = ([x, y, z], far) => [x, y, z - far], mouth = this.depth(near);
+        this.range = [mouth, this.depth(end)];
+        // Infinito: el tubo se repite detrás de sí mismo, girado lo mismo que su último anillo.
+        if (core) this.copies = COPIES.map((tone, i) => ({ tone, last: i === COPIES.length - 1, model: roll(-(this.range[1] - mouth) * i, -view.shape.twist * i) }));
+        const wallColor = mix(empty, black, 0.78);
         for (let i = 0; i < N; i++) {
           const a = i * m, b = a + m;
           flat.quad(this.at(a, near, 0), this.at(b, near, 0), this.at(b, near, -0.03), this.at(a, near, -0.03), rim);       // aro de la boca
-          // El fondo, a oscuras, con un aro suave por bandas. Nada se solapa: dos caras en el mismo plano parpadean. Los vértices coinciden con los de la pared.
-          GLOW.forEach((v, q) => flat.quad(this.at(a, end, BAND * q), this.at(b, end, BAND * q), this.at(b, end, BAND * (q + 1)), this.at(a, end, BAND * (q + 1)), mix([0, 0, 0], mix(empty, [255, 255, 255], 0.2), v)));
-          flat.quad(this.at(a, end, BAND * GLOW.length), this.at(b, end, BAND * GLOW.length), hub, hub, [0, 0, 0]);
+          if (core || !modern) { hole.quad(this.at(a, end, 0), this.at(b, end, 0), hub, hub, core ? black : rgb(view.palette[8])); continue; }
+          // El fondo, con un aro suave por bandas. Nada se solapa: dos caras en el mismo plano parpadean. Los vértices coinciden con los de la pared.
+          GLOW.forEach((v, q) => flat.quad(this.at(a, end, BAND * q), this.at(b, end, BAND * q), this.at(b, end, BAND * (q + 1)), this.at(a, end, BAND * (q + 1)), mix(black, mix(empty, [255, 255, 255], 0.2), v)));
+          // Más allá el tubo sigue, cada vez más oscuro, y por él se alejan unos anillos.
+          const p = this.at(a, end, INNER), q = this.at(b, end, INNER);
+          hole.quad(p, q, back(q, LONG * 0.4), back(p, LONG * 0.4), [wallColor, wallColor, black, black]);
+          hole.quad(back(p, LONG * 0.4), back(q, LONG * 0.4), back(q, LONG), back(p, LONG), black);
+          hole.quad(back(p, LONG), back(q, LONG), back(hub, LONG), back(hub, LONG), black);
+          [0.4, 1, 0.4].forEach((v, h) => drift.quad(...[[a, h], [b, h], [b, h + 1], [a, h + 1]].map(([x, y]) => this.at(x, end, INNER + 0.002 + 0.011 * y)), empty.map(x => x * v), 0.99));
         }
       } else {
         const box = (c0, c1, k0, k1) => { const p = [[c0, k0], [c1, k0], [c1, k1], [c0, k1]], f = p.map(q => this.at(...q, 0.08)), b = p.map(q => this.at(...q, 0)); flat.quad(...f, rim); for (let i = 0; i < 4; i++) flat.quad(f[i], f[(i + 1) % 4], b[(i + 1) % 4], b[i], mix(rim, [0, 0, 0], 0.35)); };
@@ -234,7 +319,7 @@
         if (T.hasWalls(mode)) { box(-0.25, 0, 0, rows); box(cols, cols + 0.25, 0, rows); }
         else for (let i = 0; i < rows; i++) for (const x of [-0.2, cols + 0.1]) box(x, x + 0.1, i + 0.3, i + 0.7);
       }
-      wall.send(); flat.send();
+      wall.send(); flat.send(); hole.send(); drift.send();
     }
 
     update(view, sec, hidden) {
@@ -242,37 +327,45 @@
       this.view = view;
       if (view.clear && !s.clearing) view.clear = null;
       if (view.overAt && s.state !== 'stopped') view.overAt = 0;
-      view.sparks = []; view.waves = []; view.trail = null;
       view.shape = T.SHAPES[view.opts.shape] ?? T.SHAPES.round;
       view.chase(sec);
-      const look = [view.stamp, view.opts.shape, view.opts.round, rows, cols, s.mode].join();
-      if (this.wall.key !== look) { this.wall.key = look; this.buildWall(); }
+      const { modern, gradient, round } = view.opts, look = [view.stamp, view.opts.shape, round, modern, gradient, view.opts.turn, view.opts.small, rows, cols, s.mode, s.rules].join();
+      if (this.wall.key !== look) { this.wall.key = look; this.known = new Map(); this.sides = new Map(); this.cells = []; this.buildWall(); }
+      this.look = modern ? (gradient ? 2 : 1) : 0;
+      this.kind = [round && s.rules !== 'columns' ? 1 : 0, !view.tube && s.rules === 'columns' ? 1 : 0, view.inverted ? 0 : 1];
+      this.shine(sec, t);
 
       const { smooth, effects } = view.opts, sh = view.shift && t - view.shift.at < view.shift.ms && smooth ? view.shift : null, back = sh ? 1 - ease((t - sh.at) / sh.ms) : 0;
       const dead = view.overAt ? (t - view.overAt) / 700 : 0;
       for (const [k, at] of view.flash) if (t - at >= 220) view.flash.delete(k);
-      const calm = !sh && !view.clear && !view.flash.size && (!dead || dead > 1.1) && !grid.includes(T.MAGIC), key = calm ? `${look} ${hidden} ${dead > 0} ${grid}` : null;
+      const calm = !sh && !view.clear && (!view.flash.size || !modern) && (!dead || dead > 1.1) && !grid.includes(T.MAGIC), key = calm ? `${look} ${hidden} ${dead > 0} ${grid}` : null;
       if (key === null || this.blocks.key !== key) {
         this.blocks.key = key;
         this.blocks.clear();
         if (!hidden) grid.forEach((v, k) => {
           if (!v) return;
           const i = Math.floor(k / cols), j = k % cols, o = {}, at = view.flash.get(k);
-          if (at !== undefined) o.glow = (1 - (t - at) / 220) * 0.6;
+          if (at !== undefined && modern) o.glow = (1 - (t - at) / 220) * 0.6;
           if (view.clear?.cells.has(k)) {
             const e = t - view.clear.at;
             let far = Math.abs(j - view.clear.start);
             if (!T.hasWalls(s.mode)) far = Math.min(far, cols - far);
-            o.glow = effects ? clamp((e - far * (260 / cols)) / 150, 0, 1) : 0.6;
-            o.squeeze = ease(clamp((e - 430) / 250, 0, 1)) * 0.94;
+            if (modern && effects) { o.glow = clamp((e - far * (260 / cols)) / 150, 0, 1); o.squeeze = ease(clamp((e - 430) / 250, 0, 1)) * 0.94; }
+            else if (Math.floor(e / 170) % 2 === 0) o.dim = 0.55;
           }
           if (dead) o.dim = clamp(dead * 1.6 - (1 - i / rows) * 0.6, 0, 0.62);
-          this.block(this.blocks, j, i - (sh ? sh.d[k] * back : 0), v, o);
+          // Los bloques que no han cambiado se copian tal cual.
+          const y = i - (sh ? sh.d[k] * back : 0), same = `${view.colorOf(v)} ${y} ${o.glow} ${o.squeeze} ${o.dim}`, was = this.cells[k];
+          if (was?.same === same) return this.blocks.add(was.data);
+          const from = this.blocks.n;
+          this.block(this.blocks, j, y, v, o);
+          this.cells[k] = { same, data: this.blocks.v.slice(from * FLOATS, this.blocks.n * FLOATS) };
         });
         this.blocks.send();
       }
 
       this.piece.clear(); this.glass.clear();
+      this.marks = [];
       const falling = !hidden && !s.anim.on && s.state !== 'stopped', live = s.state === 'started';
       const one = (p, x, y, who) => {
         this.pieceAt(p.m, x, y, (c, k, v) => this.block(this.piece, c, k, v));
@@ -280,9 +373,54 @@
         if (live) this.mark(p, x);
       };
       const me = view.hand ?? 0;
+      if (falling && mate) [[cur, view.x, view.y, me], [mate.cur, view.other.x, view.other.y, 1 - me]].forEach(([p, x, y, who]) => { const at = this.badge(p, x, y); if (at) this.marks.push([this.badges[who], at]); });
       if (falling && cur.y > -5 && !view.clear) one(cur, view.x, view.y, me);
       if (falling && mate) one(mate.cur, view.other.x, view.other.y, 1 - me);
+      if (!hidden) this.light(sec, t);
       this.piece.send(); this.glass.send();
+    }
+
+    // Luz del fondo y onda por la pared, al hacer líneas, y el tubo que se enciende al empezar.
+    shine(sec, t) {
+      const { view } = this, { effects } = view.opts, near = view.inverted ? view.board.s.rows : 0;
+      view.pulse *= Math.exp(-sec * 3);
+      this.hot = [...mix(rgb(view.palette[0]), [255, 255, 255], 0.55).map(v => v / 255), effects && view.tube && view.pulse > 0.02 ? view.pulse * 0.5 : 0];
+      view.waves = view.waves.filter(w => t - w.at < 520);
+      const w = view.waves.at(-1), f = w ? ease((t - w.at) / 520) : 0;
+      this.wave = w && view.tube ? [this.depth(w.k) + (this.depth(near) - this.depth(w.k)) * f, (1 - f) * 0.5] : [0, 0];
+      this.reveal = effects && view.tube && t < 700 ? MOUTH + ease(t / 700) * 7 : 99;
+    }
+    // Chispas y estela, en transparente.
+    light(sec, t) {
+      const { view, glass } = this, { cols, rows } = view.board.s, tr = view.trail;
+      for (const p of view.sparks) {
+        const k = Math.floor(p.k / cols) + 0.5, [x, y, z] = this.at((p.k % cols) + 0.5, k, HIGH), len = Math.hypot(x, y) || 1, any = a => (Math.random() - 0.5) * a, inward = view.tube ? 0.35 + Math.random() * 0.6 : 0;
+        this.sparks.push({ p: [x, y, z], v: [(-x / len) * inward + any(0.7), (-y / len) * inward + any(0.7) + (view.tube ? 0 : 0.4), 0.1 + Math.random() * 0.4], color: mix(view.shade(view.colorOf(p.v), Math.floor(k)).rgb, [255, 255, 255], 0.42), size: (0.004 + Math.random() * 0.007) * Math.max(1, -z), age: 0, life: p.life });
+      }
+      view.sparks = [];
+      this.sparks = this.sparks.filter(q => {
+        if ((q.age += sec) > q.life) return false;
+        if (!view.tube) q.v[1] -= 1.6 * sec;
+        q.p = q.p.map((v, i) => v + q.v[i] * sec);
+        const [x, y, z] = q.p, d = q.size;
+        glass.quad([x - d, y - d, z], [x + d, y - d, z], [x + d, y + d, z], [x - d, y + d, z], q.color, 0.98 * (1 - q.age / q.life));
+        return true;
+      });
+      if (!tr) return;
+      const f = 1 - (t - tr.at) / 190, box = T.bounds(tr.m), from = Math.max(0, tr.from + box.u), to = tr.to + box.u;
+      if (f <= 0 || to <= from) { if (f <= 0) view.trail = null; return; }
+      const color = view.shade(view.colorOf(tr.m.find(v => v)), 0).rgb, steps = Math.ceil(to - from), n = view.tube ? 3 : 1;
+      for (let j = box.l; j <= box.r; j++) for (let i = 0; i < steps; i++) for (let q = 0; q < n; q++) {
+        const c = ((tr.x + j + cols) % cols) + q / n, a = Math.min(from + i, rows), b = Math.min(from + i + 1, to, rows);
+        glass.quad(this.at(c, a, 0.01), this.at(c + 1 / n, a, 0.01), this.at(c + 1 / n, b, 0.01), this.at(c, b, 0.01), color, f * 0.4);
+      }
+    }
+    // En cooperativo, dónde va el número de cada pieza.
+    badge(p, x, y) {
+      const { cols, rows } = this.view.board.s, spots = p.m.flatMap((v, k) => (v && y + (k >> 2) > -0.5 ? [k] : []));
+      if (!spots.length) return null;
+      const box = T.bounds(p.m), mid = [(box.l + box.r) / 2, (box.u + box.d) / 2], far = k => Math.hypot((k & 3) - mid[0], (k >> 2) - mid[1]), k = spots.reduce((a, b) => (far(b) < far(a) - 0.01 ? b : a));
+      return this.at((((x + (k & 3)) % cols) + cols) % cols + 0.5, clamp(y + (k >> 2) + 0.5, 0, rows), HIGH + 0.035);
     }
     // Marca de las columnas que ocupa la pieza, en la boca del tubo o bajo el pozo.
     mark(p, x) {
@@ -295,8 +433,8 @@
     }
 
     // Rótulos: puntos, pieza siguiente, mapa y avisos.
-    labels(seat, map, hidden, message) {
-      const { view } = seat, s = view.board.s, ink = view.palette[10], paper = view.palette[11], font = (g, size, weight = 800) => { g.font = `${weight} ${size}px Saira, sans-serif`; };
+    labels(seat, map, hidden, message, ink) {
+      const { view } = seat, s = view.board.s, paper = view.palette[11], font = (g, size, weight = 800) => { g.font = `${weight} ${size}px Saira, sans-serif`; };
       const lines = T.t(s.rules === 'columns' ? 'jewels' : 'lines');
       this.stats.paint([s.score, s.level, s.lines, ink, T.lang].join(), g => {
         g.fillStyle = ink; g.textAlign = 'right';
@@ -358,6 +496,7 @@
       this.on = true;
       this.base = null;
       this.held = new Map();
+      this.row = 0; this.open = false; this.over = false; this.aimed = -1;
       this.slow = false; this.pace = { at: 0, n: 0, sum: 0 };
       session.addEventListener('end', () => { this.on = false; this.session = null; this.host.left(); });
       session.addEventListener('visibilitychange', () => { if (session.visibilityState !== 'visible') this.host.pause(true); });
@@ -386,8 +525,10 @@
       const gl = (this.gl = document.createElement('canvas').getContext('webgl2', { xrCompatible: true, antialias: true, alpha: false }));
       const p = (this.program = build(gl, VERT, FRAG));
       this.big = null;
-      this.at = Object.fromEntries(['model', 'view', 'proj', 'mode', 'line'].map(n => [n, gl.getUniformLocation(p, n)]));
+      this.at = Object.fromEntries(['model', 'view', 'proj', 'mode', 'line', 'look', 'kind', 'hot', 'wave', 'range', 'tone', 'reveal'].map(n => [n, gl.getUniformLocation(p, n)]));
       this.scenes = [new Scene(gl), new Scene(gl)];
+      this.rings = new Mesh(gl); this.beam = new Mesh(gl);
+      this.menu = new Panel(gl, 640, 760, 0.62);
     }
 
     // Pone el tablero delante de donde se está mirando, a la altura de los ojos y siempre vertical.
@@ -406,20 +547,24 @@
       if (!pose) return;
       if (!this.base) this.centre(pose);
 
-      const { seats, me, cfg, match } = host, two = seats.length > 1, own = two ? me : 0, hidden = match.paused, list = [];
+      const { seats, me, cfg, match } = host, two = seats.length > 1, own = two ? me : 0, list = [], menu = this.list(), hidden = match.paused && !menu?.[this.row]?.look;
       const away = cfg.vr.distance / 100 - MOUTH, models = [];
       seats.forEach((seat, i) => {
         const scene = this.scenes[i], mine = i === own;
         models[i] = mul(this.base, mine ? place(two ? -0.42 : 0, 0, -away - (two ? 0.4 : 0)) : place(0.98, 0, -away - 0.7, -0.3));
         scene.update(seat.view, ms / 1000, hidden);
-        scene.labels(seat, cfg.play.map, hidden, this.message(seat, mine));
+        scene.labels(seat, cfg.play.map, hidden, mine && menu ? null : this.message(seat, mine), host.ink);
         const w = seat.view.tube ? RADIUS + 0.24 : 0.7, put = (panel, ...a) => list.push([panel, mul(models[i], place(...a))]);
-        if (mine) put(scene.stats, -w, 0.28, -MOUTH, 0.35); else put(scene.stats, 0, seat.view.tube ? -0.95 : -1.1, -MOUTH);
-        if (mine) two ? put(scene.side, -w - 0.32, 0.2, -MOUTH + 0.12, 0.6) : put(scene.side, w, 0.15, -MOUTH, -0.35);
+        if (mine && menu) { if (two) list.push([this.menu, (this.board = mul(this.base, place(-0.98, 0, -0.62, 0.95)))]); else { this.board = mul(models[i], place(-0.57, -0.02, -MOUTH + 0.1, 0.5)); list.push([this.menu, this.board]); } }
+        else if (mine) put(scene.stats, -w, 0.28, -MOUTH, 0.35); else put(scene.stats, 0, seat.view.tube ? -0.95 : -1.1, -MOUTH);
+        if (mine && !(two && menu)) two ? put(scene.side, -w - 0.32, 0.2, -MOUTH + 0.12, 0.6) : put(scene.side, w, 0.15, -MOUTH, -0.35);
+        for (const [panel, [x, y, z]] of scene.marks) put(panel, x, y, z);
         if (scene.pop.shown) put(scene.pop, 0, 0.16, -MOUTH + 0.02);
         if (scene.note.shown) put(scene.note, 0, 0, -MOUTH + 0.06);
       });
 
+      if (menu) { this.point(frame, menu); this.paintMenu(menu, seats[0].view); } else this.beam.clear();
+      this.around(seats[0].view);
       const pal = seats[0].view.palette, sky = rgb(pal[8]).map(v => (v / 255) * 0.75), line = rgb(pal[9]).map(v => v / 255);
       const clear = () => { gl.depthMask(true); gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT); };
       gl.bindFramebuffer(gl.FRAMEBUFFER, layer.framebuffer);
@@ -439,16 +584,43 @@
         gl.uniformMatrix4fv(this.at.view, false, eye.transform.inverse.matrix);
         const draw = (mode, mesh, model) => { gl.uniform1i(this.at.mode, mode); gl.uniformMatrix4fv(this.at.model, false, model); mesh.draw(); };
         gl.disable(gl.BLEND); gl.depthMask(true);
-        models.forEach((m, i) => { const s = this.scenes[i]; draw(0, s.wall, m); draw(2, s.flat, m); draw(1, s.blocks, m); draw(1, s.piece, m); });
+        // Cada tablero, con sus luces, y en el infinito también sus repeticiones, de lejos a cerca.
+        const once = [{ tone: 1, last: true }], each = fn => models.forEach((m, i) => {
+          const s = this.scenes[i];
+          gl.uniform1i(this.at.look, s.look); gl.uniform3f(this.at.kind, ...s.kind); gl.uniform4f(this.at.hot, ...s.hot); gl.uniform2f(this.at.wave, ...s.wave); gl.uniform2f(this.at.range, ...s.range); gl.uniform1f(this.at.reveal, s.reveal);
+          for (const copy of (s.copies ?? once).slice().reverse()) { gl.uniform1f(this.at.tone, copy.tone); fn(s, copy.model ? mul(m, copy.model) : m, copy); }
+        });
+        each((s, m, copy) => { draw(0, s.wall, m); draw(2, s.flat, m); if (copy.last) draw(2, s.hole, m); draw(1, s.blocks, m); draw(1, s.piece, m); });
         gl.enable(gl.BLEND); gl.depthMask(false);
         gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA);
-        models.forEach((m, i) => draw(2, this.scenes[i].glass, m));
+        gl.uniform1f(this.at.tone, 1);
+        if (this.rings.n) draw(2, this.rings, this.base);
+        each((s, m) => draw(2, s.glass, m));
+        gl.blendFunc(gl.ONE, gl.ONE);                          // los anillos del fondo suman luz
+        models.forEach((m, i) => {
+          const { drift, view } = this.scenes[i], go = view.opts.effects ? (view.time / 2600) % 1 : 0;
+          if (drift.n) for (let q = 0; q < 4; q++) { const d = (q + (view.inverted ? 1 - go : go)) / 4; gl.uniform1f(this.at.tone, 0.75 * (1 - d) * Math.min(1, d * 5)); draw(2, drift, mul(m, roll(-LONG * d, 0))); }
+        });
+        gl.uniform1f(this.at.tone, 1);
         gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA);          // los lienzos llevan el color ya multiplicado
         for (const [panel, m] of list) { gl.bindTexture(gl.TEXTURE_2D, panel.tex); draw(3, panel.mesh, m); }
+        if (this.beam.n) { gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA); draw(2, this.beam, WORLD); }
         big?.shrink(layer.framebuffer, v);
       }
       gl.depthMask(true);
       gl.bindVertexArray(null);
+    }
+
+    // Los anillos tenues del fondo de la página, con la forma del tubo: lejos, detrás de todo y quietos.
+    around(view) {
+      const { rings, host } = this, key = [host.ink, host.cfg.colors.preset, view.stamp, view.opts.shape].join();
+      if (rings.key === key) return;
+      rings.key = key; rings.clear();
+      if (host.cfg.colors.preset !== 'black') for (let i = 0; i < 6; i++) {
+        const { f } = view.shape, q = 4.6 * 1.2 ** i, w = 0.012 * (1 + i / 3), at = (a, d) => [Math.cos(a) * (q + d) * f(a), Math.sin(a) * (q + d) * f(a), -7];
+        for (let j = 0; j < 96; j++) { const a = (j / 96) * TAU, b = ((j + 1) / 96) * TAU; rings.quad(at(a, -w), at(b, -w), at(b, w), at(a, w), rgb(host.ink), 0.13 - i * 0.012); }
+      }
+      rings.send();
     }
 
     // El lienzo grande, si hace falta. Si con él no se llega a los fotogramas del visor, se deja de usar hasta la próxima vez.
@@ -472,8 +644,67 @@
       if (!title) return null;
       const why = [...seat.msg.querySelectorAll(':scope > span')].map(e => e.textContent).filter(Boolean);
       if (!mine) return [title];
-      if (host.match.paused) return [title, T.t('vrPaused'), T.t('vrLeave')];
-      return host.over ? [title, T.t('vrAgain'), T.t('vrLeave')] : [title, ...why];
+      return host.over ? [title, T.t('vrAgain'), T.t('vrMenu'), T.t('vrLeave')] : [title, ...why];
+    }
+
+    // El menú que se usa con las gafas puestas: en pausa, o al terminar si se pide. Las filas las pone main.js.
+    list() {
+      const { host } = this, on = host.match.paused || (this.open && host.over);
+      if (!on) { this.showing = false; if (!host.over) this.open = false; return null; }
+      if (!this.showing) { this.showing = true; this.row = 0; this.aimed = null; }
+      const menu = host.menu();
+      this.row = Math.min(this.row, menu.length - 1);
+      return menu;
+    }
+    get tuning() { return this.on && !!this.showing && !!this.host.menu()[this.row]?.music; }
+    // Apuntar con un mando elige la fila. Si no se apunta al menú, manda el joystick.
+    point(frame, menu) {
+      const { beam } = this, m = this.board, { wide, high, h } = this.menu;
+      beam.clear();
+      let aim = -1;
+      for (const source of this.session.inputSources) {
+        const pose = source.targetRaySpace && source.targetRayMode === 'tracked-pointer' && frame.getPose(source.targetRaySpace, this.space);
+        if (!pose) continue;
+        const q = pose.transform.matrix, o = [q[12], q[13], q[14]], d = [-q[8], -q[9], -q[10]], away = o.map((v, i) => v - m[12 + i]);
+        const into = (v, k) => v[0] * m[k * 4] + v[1] * m[k * 4 + 1] + v[2] * m[k * 4 + 2], far = -into(away, 2) / into(d, 2);
+        const x = into(away, 0) + into(d, 0) * far, y = into(away, 1) + into(d, 1) * far, hit = far > 0 && far < 5 && Math.abs(x) < wide / 2 && Math.abs(y) < high / 2;
+        if (!hit) continue;
+        const end = o.map((v, i) => v + d[i] * far), w = 0.0015;
+        for (const [a, b] of [[0, w], [w, 0]]) beam.quad([o[0] - a, o[1] - b, o[2]], [o[0] + a, o[1] + b, o[2]], [end[0] + a, end[1] + b, end[2]], [end[0] - a, end[1] - b, end[2]], [255, 255, 255], 0.5);
+        const p = (u, v) => o.map((_, i) => m[12 + i] + m[i] * (x + u) + m[4 + i] * (y + v) + m[8 + i] * 0.004), z = 0.006;
+        beam.quad(p(-z, 0), p(0, z), p(z, 0), p(0, -z), [255, 255, 255], 0.98);
+        aim = Math.floor(((0.5 - y / high) * h - TOP) / STEP(menu));
+      }
+      beam.send();
+      // Lo que se esté señalando al abrirlo no cuenta: un mando en reposo no debe elegir nada.
+      if (aim !== this.aimed) { const first = this.aimed === null; this.aimed = aim; if (!first && aim >= 0 && aim < menu.length) this.row = aim; }
+    }
+    paintMenu(menu, view) {
+      const { ink } = this.host, paper = view.palette[11], hot = view.shade(4, 0), step = STEP(menu);
+      this.menu.paint([ink, paper, view.stamp, T.lang, this.row, ...menu.map(m => `${m.label}:${m.value ?? ''}`)].join('|'), (g, w, h) => {
+        const text = (s, x, y, room, size, weight = 500) => { do g.font = `${weight} ${size--}px Saira, sans-serif`; while (g.measureText(s).width > room && size > 12); g.fillText(s, x, y); };
+        g.fillStyle = paper; g.globalAlpha = 0.93; g.beginPath(); g.roundRect(0, 0, w, h, 28); g.fill(); g.globalAlpha = 1;
+        g.textBaseline = 'middle'; g.fillStyle = ink; g.textAlign = 'left';
+        text(T.t(this.host.over ? 'over' : 'paused'), 28, 34, w - 56, 34, 800);
+        menu.forEach((m, i) => {
+          const y = TOP + (i + 0.5) * step, on = i === this.row;
+          if (m.gap) { g.globalAlpha = 0.25; g.fillRect(28, y - step / 2 - 1, w - 56, 2); g.globalAlpha = 1; }
+          if (on) { g.fillStyle = hot.base; g.globalAlpha = 0.28; g.beginPath(); g.roundRect(12, y - step / 2 + 2, w - 24, step - 4, 12); g.fill(); g.globalAlpha = 1; g.strokeStyle = hot.base; g.lineWidth = 3; g.stroke(); g.fillStyle = ink; }
+          g.textAlign = 'left';
+          text(m.label, 28, y, m.turn ? 262 : w - 56, 27, m.turn ? 500 : 800);
+          if (!m.turn) return;
+          g.textAlign = 'center';
+          g.font = '800 21px Saira, sans-serif';
+          if (g.measureText(m.value).width <= 268) text(m.value, 460, y, 268, 27, 800);
+          else {                                               // los nombres largos, en dos líneas
+            const words = m.value.split(' '), first = [];
+            while (first.join(' ').length < m.value.length / 2 - 2) first.push(words.shift());
+            text(first.join(' '), 460, y - 10, 268, 20, 800); text(words.join(' '), 460, y + 11, 268, 20, 800);
+          }
+          if (on) { text('‹', 312, y - 2, 30, 36, 800); text('›', 612, y - 2, 30, 36, 800); }
+        });
+        g.globalAlpha = 0.8; g.textAlign = 'center'; text(T.t('vrMenuHelp'), w / 2, h - 26, w - 40, 22); g.globalAlpha = 1;
+      });
     }
 
     // Mandos de las gafas, con los números de botón de WebXR: 0 gatillo, 1 lateral, 3 joystick, 4 A o X, 5 B o Y.
@@ -484,7 +715,7 @@
         const id = source.handedness, was = this.held.get(id) ?? {}, stick = pad.axes.length > 2 ? 2 : 0, x = pad.axes[stick] ?? 0, y = pad.axes[stick + 1] ?? 0, on = i => !!pad.buttons[i]?.pressed;
         // Solo manda la dirección dominante, para no bajar la pieza al querer moverla.
         const wide = Math.abs(x) >= Math.abs(y), far = a => (was[a] ? 0.4 : 0.6);
-        const now = { left: wide && x < -far('left'), right: wide && x > far('right'), down: !wide && y > far('down'), drop: on(0), pause: on(1), centre: on(3), rotateC: on(4), rotateCC: on(5) };
+        const now = { left: wide && x < -far('left'), right: wide && x > far('right'), down: !wide && y > far('down'), up: !wide && y < -far('up'), drop: on(0), pause: on(1), centre: on(3), rotateC: on(4), rotateCC: on(5) };
         this.held.set(id, now);
         for (const a in now) if (now[a] !== !!was[a]) this.button(a, now[a]);
       }
@@ -492,12 +723,24 @@
     button(a, down) {
       const { host } = this, { match } = host;
       if (a === 'centre') { if (down) this.base = null; return; }
-      if (down && (match.paused || host.over)) {
-        if (a === 'drop') match.paused ? host.pause(false) : host.again();
-        else if (a === 'pause' && match.paused) host.pause(false);
+      const menu = this.list();
+      if (menu) {
+        if (!down) return;
+        const row = menu[this.row];
+        if (a === 'up' || a === 'down') this.row = (this.row + (a === 'up' ? menu.length - 1 : 1)) % menu.length;
+        else if (a === 'left' || a === 'right') row.turn?.(a === 'left' ? -1 : 1);
+        else if (a === 'drop' || a === 'rotateC') { if (row.turn) row.turn(1); else if (row.id === 'exit') this.session.end(); else { this.open = false; row.act(); } }
+        else if (a === 'pause') { if (match.paused) host.pause(false); this.open = false; }
         else if (a === 'rotateCC') this.session.end();
         return;
       }
+      if (down && host.over) {
+        if (a === 'drop') host.again();
+        else if (a === 'pause') { this.open = true; this.row = 0; }
+        else if (a === 'rotateCC') this.session.end();
+        return;
+      }
+      if (a === 'up') return;
       if (a === 'pause') { if (down) host.pause(true); return; }
       down ? host.press(a) : host.release(a);
     }

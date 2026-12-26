@@ -492,7 +492,7 @@
       const mid = this.tube && this.center(this.radius(i)), out = this.tube ? Math.atan2(y - mid[1], x - mid[0]) : -Math.PI / 2;
       for (let n = 0; n < 3; n++) {
         const a = out + (Math.random() - 0.5) * (this.tube ? 1.6 : TAU), sp = 90 + Math.random() * 330;
-        this.sparks.push({ d: this.tube ? 1 - this.radius(i + 0.5) / 397 : 0, x, y, vx: Math.cos(a) * sp, vy: Math.sin(a) * sp, life: 0.45 + Math.random() * 0.4, age: 0, size: 3 + Math.random() * 6, color });
+        this.sparks.push({ k, v, d: this.tube ? 1 - this.radius(i + 0.5) / 397 : 0, x, y, vx: Math.cos(a) * sp, vy: Math.sin(a) * sp, life: 0.45 + Math.random() * 0.4, age: 0, size: 3 + Math.random() * 6, color });
       }
     }
 

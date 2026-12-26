@@ -63,7 +63,7 @@
   let match, seats = [], demo = true, shake = 0, demoTimer, padList = [];
   const stereo = new T.Stereo();
   const vr = new T.VR({
-    get seats() { return seats; }, get match() { return match; }, get cfg() { return cfg; }, get me() { return mine(); }, get over() { return !demo && match.s.over; }, get demo() { return demo; },
+    get seats() { return seats; }, get match() { return match; }, get cfg() { return cfg; }, get me() { return mine(); }, get over() { return !demo && match.s.over; }, get demo() { return demo; }, get ink() { return getInk(); }, menu: () => vrMenu(),
     step, messages,
     press: a => press(mine(), a), release: a => release(mine(), a),
     pause: on => pause(on),
@@ -439,7 +439,7 @@
     if (!demo && !live() && !rewind && !count && !match.paused) tape.record(match, humans());
     if (live() ? net.session.settled && !match.done : match.s.over && !wasOver && !rewind) { match.done = true; finished(); }
     // La música acompaña a la partida; en Opciones > Sonido se oye la elegida.
-    const wanted = dialog?.id === 'options' && tab === 'sound' ? preview : !dialog && !demo && (!rewind || rewind.playing) && !match.s.over && !match.paused;
+    const wanted = vr.tuning || dialog?.id === 'options' && tab === 'sound' ? vr.tuning || preview : !dialog && !demo && (!rewind || rewind.playing) && !match.s.over && !match.paused;
     T.music.update(cfg.sound.music, wanted && cfg.sound.on, match.boards.reduce((a, b) => Math.max(a, b.s.level), 1), match, cfg.sound.loop);
     return ms;
   }
@@ -865,6 +865,45 @@
       ${pages[tab]()}<p><button class="second" data-do="reset" id="reset">${t('reset')}</button></p>`);
   }
 
+  /* El menú de la realidad virtual: las mismas opciones, por filas. `look` destapa el tablero para ver cómo queda. */
+  function vrMenu() {
+    const over = match.s.over, off = t('vrOff');
+    const pick = (path, label, items, more) => { const at = items.findIndex(([v]) => String(v) === String(get(path))); return { label, value: items[at]?.[1] ?? '', turn: d => set(path, items[(at + d + items.length) % items.length][0]), ...more }; };
+    const flag = (path, label, more) => pick(path, label, [[false, off], [true, t('vrOn')]], more), look = { look: true };
+    const tunes = Object.keys(T.music.tracks).map(k => [k, t(`mu_${k}`)]), tune = cfg.sound.on ? 1 + tunes.findIndex(([k]) => k === cfg.sound.music) : 0;
+    const colors = [['tunnel', 'cTunnel'], ['original', 'cOriginal'], ['black', 'cBlack'], ['dark', 'cDark'], ['clear', 'cClear'], ['neon', 'cNeon'], ['print', 'cPrint'], ['custom', 'cCustom']].map(([k, l]) => [k, t(l)]);
+    const again = { label: t('startNew'), act: () => vr.host.again() };
+    return [
+      over ? again : { label: t('continueGame'), act: () => pause(false) },
+      pick('video.shape', t('shape'), Object.keys(T.SHAPES).map(k => [k, t(`s_${k}`)]), { ...look, gap: true }),
+      pick('colors.preset', t('preset'), colors, look),
+      pick('video.look', t('look'), [['modern', t('lModern')], ['gradient', t('lGradient')], ['classic', t('lClassic')]], look),
+      flag('video.round', t('round'), look),
+      flag('video.effects', t('effects'), look),
+      flag('play.map', t('showMap'), look),
+      flag('play.ghost', t('showGhost'), look),
+      { label: t('vrSize'), value: `${(cfg.vr.distance / 100).toFixed(1)} m`, turn: d => set('vr.distance', Math.min(250, Math.max(60, cfg.vr.distance + d * 10))), look: true },
+      { label: t('music'), value: tune ? tunes[tune - 1][1] : off, music: true, turn: d => { const n = (tune + d + tunes.length + 1) % (tunes.length + 1); if (n) cfg.sound.music = tunes[n - 1][0]; set('sound.on', n > 0); } },
+      ...(live() ? [] : [
+        pick('game.rules', t('rules'), [['tetris', t('rulesTetris')], ['columns', t('rulesColumns')]], { gap: true }),
+        pick('game.mode', t('mode'), T.MODES.map((_, m) => [m, modeName(cfg.game, m)])),
+        ...(over ? [] : [again]),
+      ]),
+      { label: t('vrExit'), id: 'exit', gap: true },
+    ];
+  }
+  // Cambia un ajuste desde fuera de los formularios.
+  function set(path, v) {
+    put(path, v);
+    fit(path);
+    save(); applyLook(); applyPlay();
+  }
+  // Al cambiar de reglas o de modo, el tamaño del tablero es el suyo.
+  function fit(path) {
+    if (/^game\.(rules|mode|players|team)$/.test(path)) { if (!cfg.game.custom) Object.assign(cfg.game, size(cfg.game)); }
+    if (path === 'game.rules' && cfg.game.rules === 'tetris') cfg.game.cols = Math.max(8, cfg.game.cols);
+  }
+
   function changed(el) {
     const path = el.dataset.f, old = get(path);
     let v = el.type === 'checkbox' ? el.checked : el.value;
@@ -876,8 +915,7 @@
     put(path, v);
     if (path.startsWith('game.who.') && $('#options').open) match.who[path.at(-1)] = v;
     if (el.nextElementSibling?.tagName === 'OUTPUT') el.nextElementSibling.textContent = v;
-    if (/^game\.(rules|mode|players|team)$/.test(path)) { if (!cfg.game.custom) Object.assign(cfg.game, size(cfg.game)); }
-    if (path === 'game.rules' && cfg.game.rules === 'tetris') cfg.game.cols = Math.max(8, cfg.game.cols);
+    fit(path);
     if (path.startsWith('sound.')) preview = true;
     if (path === 'sound.music') { cfg.sound.on = true; $('#f-sound-on').checked = true; }
     if (path === 'lang') { T.lang = v; labels(); }
