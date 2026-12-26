@@ -58,7 +58,8 @@
   const SHRINK = `#version 300 es
     precision highp float; in vec2 g; uniform sampler2D tex; out vec4 o;
     void main() { vec2 x = dFdx(g) * .25, y = dFdy(g) * .25; o = vec4((texture(tex, g + x + y) + texture(tex, g + x - y) + texture(tex, g - x + y) + texture(tex, g - x - y)).rgb * .25, 1.); }`;
-  const TOP = 64, STEP = menu => Math.min(50, (760 - TOP - 50) / menu.length);      // filas del menú, en píxeles
+  // Parte un texto en renglones que quepan.
+  const wrap = (g, text, room) => String(text).split(' ').reduce((l, word) => { const t = l.length ? `${l.at(-1)} ${word}` : word; if (l.length && g.measureText(t).width <= room) l[l.length - 1] = t; else l.push(word); return l; }, []);
   const FULL = 2160, SLOW = 1.3;      // píxeles de ancho que se buscan por ojo; cuánto se puede alargar un fotograma antes de renunciar
 
   /* Hay navegadores de visor que no dejan pedir más píxeles (en las Pico 4, siempre 1440 x 1584). Con la nitidez máxima se dibuja
@@ -198,7 +199,7 @@
     // en la que las filas del fondo se alargan para que se distingan.
     depth(k) {
       const { view } = this, { rows } = view.board.s, r = view.radius(k), far = view.inverted ? rows - k : k;
-      return MOUTH * (1 + 0.5 * (397 / r - 1)) + 0.5 * far * DEEP * (18 / rows);
+      return MOUTH + (MOUTH * 0.5 * (397 / r - 1) + 0.5 * far * DEEP * (18 / rows)) * this.stretch;        // `stretch`: la profundidad elegida
     }
     // Con el aspecto poligonal, las paredes son planas entre columna y columna.
     at(c, k, h) {
@@ -214,7 +215,7 @@
       const { view } = this, { cols, rows } = view.board.s;
       if (!view.tube) {
         const z = 1.55 / Math.max(rows, cols), y = (view.inverted ? k - rows / 2 : rows / 2 - k) * z;
-        return [(c - cols / 2) * z, y, -MOUTH - 0.25 + h];
+        return [(c - cols / 2) * z, y, -MOUTH - 0.25 + h * this.stretch];
       }
       // Lo que solo depende de la fila o de la columna se calcula una vez: al hacer líneas se rehacen miles de puntos por fotograma.
       let row = this.known.get(k), col = this.sides.get(c);
@@ -322,14 +323,14 @@
       wall.send(); flat.send(); hole.send(); drift.send();
     }
 
-    update(view, sec, hidden) {
+    update(view, sec, hidden, stretch = 1) {
       const { s } = view.board, { rows, cols, grid, cur, mate } = s, t = (view.time += s.state === 'paused' ? 0 : sec * 1000);
-      this.view = view;
+      this.view = view; this.stretch = stretch;
       if (view.clear && !s.clearing) view.clear = null;
       if (view.overAt && s.state !== 'stopped') view.overAt = 0;
       view.shape = T.SHAPES[view.opts.shape] ?? T.SHAPES.round;
       view.chase(sec);
-      const { modern, gradient, round } = view.opts, look = [view.stamp, view.opts.shape, round, modern, gradient, view.opts.turn, view.opts.small, rows, cols, s.mode, s.rules].join();
+      const { modern, gradient, round } = view.opts, look = [view.stamp, view.opts.shape, round, modern, gradient, view.opts.turn, view.opts.small, rows, cols, s.mode, s.rules, stretch].join();
       if (this.wall.key !== look) { this.wall.key = look; this.known = new Map(); this.sides = new Map(); this.cells = []; this.buildWall(); }
       this.look = modern ? (gradient ? 2 : 1) : 0;
       this.kind = [round && s.rules !== 'columns' ? 1 : 0, !view.tube && s.rules === 'columns' ? 1 : 0, view.inverted ? 0 : 1];
@@ -388,7 +389,7 @@
       view.waves = view.waves.filter(w => t - w.at < 520);
       const w = view.waves.at(-1), f = w ? ease((t - w.at) / 520) : 0;
       this.wave = w && view.tube ? [this.depth(w.k) + (this.depth(near) - this.depth(w.k)) * f, (1 - f) * 0.5] : [0, 0];
-      this.reveal = effects && view.tube && t < 700 ? MOUTH + ease(t / 700) * 7 : 99;
+      this.reveal = effects && view.tube && t < 700 ? MOUTH + ease(t / 700) * (this.range[1] + LONG) : 99;
     }
     // Chispas y estela, en transparente.
     light(sec, t) {
@@ -433,12 +434,15 @@
     }
 
     // Rótulos: puntos, pieza siguiente, mapa y avisos.
-    labels(seat, map, hidden, message, ink) {
+    labels(seat, map, hidden, message, ink, won) {
       const { view } = seat, s = view.board.s, paper = view.palette[11], font = (g, size, weight = 800) => { g.font = `${weight} ${size}px Saira, sans-serif`; };
       const lines = T.t(s.rules === 'columns' ? 'jewels' : 'lines');
-      this.stats.paint([s.score, s.level, s.lines, ink, T.lang].join(), g => {
+      this.stats.paint([s.score, s.level, s.lines, won, ink, T.lang].join(), g => {
         g.fillStyle = ink; g.textAlign = 'right';
-        [[s.score, T.t('score')], [s.level, T.t('level')], [s.lines, lines]].forEach(([v, l], i) => { font(g, String(v).length > 6 ? 50 : 64); g.fillText(v, 246, 62 + i * 126); font(g, 27, 500); g.fillText(l, 246, 95 + i * 126); });
+        const list = [[s.score, T.t('score')], [s.level, T.t('level')], [s.lines, lines]];
+        if (won !== null) list.push([won, T.t('won')]);
+        const z = won === null ? 1 : 0.76;
+        list.forEach(([v, l], i) => { font(g, (String(v).length > 6 ? 50 : 64) * z); g.fillText(v, 246, (62 + i * 126) * z); font(g, 27 * (z + 1) / 2, 500); g.fillText(l, 246, (95 + i * 126) * z, 240); });
       });
       const next = this.next.slice(0, seat.next.length);
       next.forEach((el, k) => T.drawNext(el, view, hidden, k));
@@ -452,7 +456,9 @@
       if (message) this.note.paint([...message, ink, paper].join('|'), (g, w, h) => {
         g.fillStyle = paper; g.globalAlpha = 0.9; g.beginPath(); g.roundRect(20, 40, w - 40, h - 80, 40); g.fill(); g.globalAlpha = 1;
         g.fillStyle = ink; g.textAlign = 'center'; g.textBaseline = 'middle';
-        message.forEach((text, i) => { let z = i ? 42 : 86; do font(g, z--, i ? 500 : 800); while (g.measureText(text).width > w - 100); g.fillText(text, w / 2, h / 2 + (i - (message.length - 1) / 2) * 84); });
+        font(g, 42, 500);
+        const lines = message.flatMap((text, i) => (i ? wrap(g, text, w - 100) : [text])), step = Math.min(84, (h - 130) / lines.length);
+        lines.forEach((text, i) => { let z = i ? Math.min(42, step * 0.72) : 86; do font(g, z--, i ? 500 : 800); while (g.measureText(text).width > w - 100); g.fillText(text, w / 2, h / 2 + (i - (lines.length - 1) / 2) * step); });
       });
       view.popups = view.popups.filter(p => view.time - p.at < 1100);
       const p = view.popups.findLast(p => view.time >= p.at);
@@ -528,7 +534,7 @@
       this.at = Object.fromEntries(['model', 'view', 'proj', 'mode', 'line', 'look', 'kind', 'hot', 'wave', 'range', 'tone', 'reveal'].map(n => [n, gl.getUniformLocation(p, n)]));
       this.scenes = [new Scene(gl), new Scene(gl)];
       this.rings = new Mesh(gl); this.beam = new Mesh(gl);
-      this.menu = new Panel(gl, 640, 760, 0.62);
+      this.menu = new Panel(gl, 640, 760, 0.62); this.bar = new Panel(gl, 1024, 230, 0.9);
     }
 
     // Pone el tablero delante de donde se está mirando, a la altura de los ojos y siempre vertical.
@@ -547,23 +553,31 @@
       if (!pose) return;
       if (!this.base) this.centre(pose);
 
-      const { seats, me, cfg, match } = host, two = seats.length > 1, own = two ? me : 0, list = [], menu = this.list(), hidden = match.paused && !menu?.[this.row]?.look;
+      const { seats, me, cfg, match } = host, two = seats.length > 1, own = two ? me : 0, pair = two && host.pair, list = [], menu = this.list(), hidden = match.paused && !menu?.[this.row]?.look;
       const away = cfg.vr.distance / 100 - MOUTH, models = [];
       seats.forEach((seat, i) => {
         const scene = this.scenes[i], mine = i === own;
-        models[i] = mul(this.base, mine ? place(two ? -0.42 : 0, 0, -away - (two ? 0.4 : 0)) : place(0.98, 0, -away - 0.7, -0.3));
-        scene.update(seat.view, ms / 1000, hidden);
-        scene.labels(seat, cfg.play.map, hidden, mine && menu ? null : this.message(seat, mine), host.ink);
+        models[i] = mul(this.base, pair ? place(i ? -0.8 : 0.8, 0, -away - 0.55, i ? 0.22 : -0.22) : mine ? place(two ? -0.42 : 0, 0, -away - (two ? 0.4 : 0)) : place(0.98, 0, -away - 0.7, -0.3));
+        scene.update(seat.view, ms / 1000, hidden, cfg.vr.depth / 100);
+        scene.labels(seat, cfg.play.map, hidden, menu ? null : this.message(seat, mine), host.ink, two ? match.keep.won[i] : null);
         const w = seat.view.tube ? RADIUS + 0.24 : 0.7, put = (panel, ...a) => list.push([panel, mul(models[i], place(...a))]);
-        if (mine && menu) { if (two) list.push([this.menu, (this.board = mul(this.base, place(-0.98, 0, -0.62, 0.95)))]); else { this.board = mul(models[i], place(-0.57, -0.02, -MOUTH + 0.1, 0.5)); list.push([this.menu, this.board]); } }
-        else if (mine) put(scene.stats, -w, 0.28, -MOUTH, 0.35); else put(scene.stats, 0, seat.view.tube ? -0.95 : -1.1, -MOUTH);
-        if (mine && !(two && menu)) two ? put(scene.side, -w - 0.32, 0.2, -MOUTH + 0.12, 0.6) : put(scene.side, w, 0.15, -MOUTH, -0.35);
+        if (mine && menu) {
+          this.board = pair ? mul(this.base, place(0, 0, -0.95)) : two ? mul(this.base, place(0.26, 0, -0.95, -0.2)) : mul(models[i], place(-0.57, -0.02, -MOUTH + 0.1, 0.5));
+          list.push([this.menu, this.board]);
+        }
+        // Con dos personas aquí, la pieza siguiente va por dentro, a la vista; contra un rival, la pieza siguiente al lado y las cuentas debajo.
+        if (pair) { put(scene.stats, i ? -0.2 : 0.2, seat.view.tube ? -0.95 : -1.1, -MOUTH); put(scene.side, i ? w - 0.1 : 0.1 - w, 0.15, -MOUTH); }
+        else {
+          if (!mine) put(scene.stats, 0, seat.view.tube ? -0.95 : -1.1, -MOUTH); else if (two) put(scene.stats, 0, seat.view.tube ? -0.95 : -1.1, -MOUTH); else if (!menu) put(scene.stats, -w, 0.28, -MOUTH, 0.35);
+          if (mine && !(two && menu)) two ? put(scene.side, -w, 0.15, -MOUTH, 0.35) : put(scene.side, w, 0.15, -MOUTH, -0.35);
+        }
         for (const [panel, [x, y, z]] of scene.marks) put(panel, x, y, z);
         if (scene.pop.shown) put(scene.pop, 0, 0.16, -MOUTH + 0.02);
         if (scene.note.shown) put(scene.note, 0, 0, -MOUTH + 0.06);
       });
 
-      if (menu) { this.point(frame, menu); this.paintMenu(menu, seats[0].view); } else this.beam.clear();
+      if (menu) { this.paintMenu(menu, seats[0].view); this.point(frame, menu); } else this.beam.clear();
+      if (host.rewinding) { this.paintBar(seats[0].view); list.push([this.bar, mul(models[own], place(0, -0.5, -MOUTH + 0.14))]); }
       this.around(seats[0].view);
       const pal = seats[0].view.palette, sky = rgb(pal[8]).map(v => (v / 255) * 0.75), line = rgb(pal[9]).map(v => v / 255);
       const clear = () => { gl.depthMask(true); gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT); };
@@ -644,22 +658,45 @@
       if (!title) return null;
       const why = [...seat.msg.querySelectorAll(':scope > span')].map(e => e.textContent).filter(Boolean);
       if (!mine) return [title];
-      return host.over ? [title, T.t('vrAgain'), T.t('vrMenu'), T.t('vrLeave')] : [title, ...why];
+      if (!host.over) return [title, ...why];
+      return [title, host.asked, ...(host.canRewind() ? [T.t('vrRewind')] : []), T.t('vrMenu'), T.t('vrLeave')];
     }
 
     // El menú que se usa con las gafas puestas: en pausa, o al terminar si se pide. Las filas las pone main.js.
     list() {
-      const { host } = this, on = host.match.paused || (this.open && host.over);
-      if (!on) { this.showing = false; if (!host.over) this.open = false; return null; }
-      if (!this.showing) { this.showing = true; this.row = 0; this.aimed = null; }
+      const { host } = this, on = !host.rewinding && (host.ended || host.match.paused || (this.open && host.over));
+      if (!on) { if (this.showing) { this.showing = false; host.shut(); } if (!host.over) this.open = false; return null; }
+      if (!this.showing) { this.showing = true; this.page = null; }
       const menu = host.menu();
+      if (this.page !== menu.page) { this.page = menu.page; this.row = 0; this.aimed = null; }
       this.row = Math.min(this.row, menu.length - 1);
+      this.arrange(menu);
       return menu;
     }
     get tuning() { return this.on && !!this.showing && !!this.host.menu()[this.row]?.music; }
+    // Dónde va cada cosa del menú, en píxeles de su lienzo: arriba el texto, luego el código, las teclas y las filas.
+    arrange(menu) {
+      const { w, h, canvas } = this.menu, key = [menu.page, menu.length, T.lang, menu.big, menu.text].join('|');
+      if (this.plan?.key === key) return;
+      const g = canvas.getContext('2d'), cells = menu.filter(m => m.cell).length, side = 72;
+      g.font = '500 25px Saira, sans-serif';
+      const text = (menu.text ?? []).flatMap(p => wrap(g, p, w - 56)), code = 64 + text.length * 31 + (text.length ? 10 : 0), top = code + (menu.big ? 100 : 0), rows = top + Math.ceil(cells / 8) * side, step = Math.min(50, (h - rows - 50) / (menu.length - cells));
+      this.plan = { key, text, code, spots: menu.map((m, i) => (m.cell ? [28 + (i % 8) * 73, top + Math.floor(i / 8) * side, 73, side] : [12, rows + (i - cells) * step, w - 24, step])) };
+    }
+    // Joystick: la fila o tecla más cercana en esa dirección; al final se vuelve al principio.
+    walk(dx, dy) {
+      const { spots } = this.plan, mid = ([x, y, w, h]) => [x + w / 2, y + h / 2], [x, y] = mid(spots[this.row]);
+      let best = -1, near = Infinity;
+      spots.forEach((q, i) => {
+        const [a, b] = mid(q), along = (a - x) * dx + (b - y) * dy, off = Math.abs((a - x) * dy) + Math.abs((b - y) * dx);
+        if (along > 5 && (dy || off < 5) && along * 4 + off < near) { near = along * 4 + off; best = i; }
+      });
+      if (best < 0 && dy) best = dy > 0 ? 0 : spots.length - 1;
+      if (best >= 0) this.row = best;
+    }
     // Apuntar con un mando elige la fila. Si no se apunta al menú, manda el joystick.
     point(frame, menu) {
-      const { beam } = this, m = this.board, { wide, high, h } = this.menu;
+      const { beam } = this, m = this.board, { wide, high, w: across, h } = this.menu;
       beam.clear();
       let aim = -1;
       for (const source of this.session.inputSources) {
@@ -673,30 +710,40 @@
         for (const [a, b] of [[0, w], [w, 0]]) beam.quad([o[0] - a, o[1] - b, o[2]], [o[0] + a, o[1] + b, o[2]], [end[0] + a, end[1] + b, end[2]], [end[0] - a, end[1] - b, end[2]], [255, 255, 255], 0.5);
         const p = (u, v) => o.map((_, i) => m[12 + i] + m[i] * (x + u) + m[4 + i] * (y + v) + m[8 + i] * 0.004), z = 0.006;
         beam.quad(p(-z, 0), p(0, z), p(z, 0), p(0, -z), [255, 255, 255], 0.98);
-        aim = Math.floor(((0.5 - y / high) * h - TOP) / STEP(menu));
+        const u = (x / wide + 0.5) * across, v = (0.5 - y / high) * h, at = this.plan.spots.findIndex(([a, b, c, e]) => u >= a && u < a + c && v >= b && v < b + e);
+        if (at >= 0) aim = at;
       }
       beam.send();
       // Lo que se esté señalando al abrirlo no cuenta: un mando en reposo no debe elegir nada.
       if (aim !== this.aimed) { const first = this.aimed === null; this.aimed = aim; if (!first && aim >= 0 && aim < menu.length) this.row = aim; }
     }
     paintMenu(menu, view) {
-      const { ink } = this.host, paper = view.palette[11], hot = view.shade(4, 0), step = STEP(menu);
-      this.menu.paint([ink, paper, view.stamp, T.lang, this.row, ...menu.map(m => `${m.label}:${m.value ?? ''}`)].join('|'), (g, w, h) => {
+      const { ink } = this.host, { plan } = this, paper = view.palette[11], hot = view.shade(4, 0);
+      this.menu.paint([ink, paper, view.stamp, plan.key, this.row, menu.title, ...menu.map(m => `${m.label}:${m.value ?? ''}`)].join('|'), (g, w, h) => {
         const text = (s, x, y, room, size, weight = 500) => { do g.font = `${weight} ${size--}px Saira, sans-serif`; while (g.measureText(s).width > room && size > 12); g.fillText(s, x, y); };
         g.fillStyle = paper; g.globalAlpha = 0.93; g.beginPath(); g.roundRect(0, 0, w, h, 28); g.fill(); g.globalAlpha = 1;
         g.textBaseline = 'middle'; g.fillStyle = ink; g.textAlign = 'left';
-        text(T.t(this.host.over ? 'over' : 'paused'), 28, 34, w - 56, 34, 800);
+        text(menu.title, 28, 34, w - 56, 34, 800);
+        plan.text.forEach((line, i) => text(line, 28, 78 + i * 31, w - 56, 25));
+        if (menu.big) { g.textAlign = 'center'; text([...menu.big].join(' '), w / 2, plan.code + 46, w - 56, 78, 800); }
         menu.forEach((m, i) => {
-          const y = TOP + (i + 0.5) * step, on = i === this.row;
-          if (m.gap) { g.globalAlpha = 0.25; g.fillRect(28, y - step / 2 - 1, w - 56, 2); g.globalAlpha = 1; }
-          if (on) { g.fillStyle = hot.base; g.globalAlpha = 0.28; g.beginPath(); g.roundRect(12, y - step / 2 + 2, w - 24, step - 4, 12); g.fill(); g.globalAlpha = 1; g.strokeStyle = hot.base; g.lineWidth = 3; g.stroke(); g.fillStyle = ink; }
+          const [x, top, wide, step] = plan.spots[i], y = top + step / 2, on = i === this.row;
+          if (m.gap && i) { g.globalAlpha = 0.25; g.fillRect(28, top - 1, w - 56, 2); g.globalAlpha = 1; }
+          if (m.cell) { g.globalAlpha = 0.1; g.beginPath(); g.roundRect(x + 4, top + 4, wide - 8, step - 8, 12); g.fill(); g.globalAlpha = 1; }
+          if (on) { g.fillStyle = hot.base; g.globalAlpha = 0.28; g.beginPath(); g.roundRect(x + (m.cell ? 4 : 0), top + 2, wide - (m.cell ? 8 : 0), step - 4, 12); g.fill(); g.globalAlpha = 1; g.strokeStyle = hot.base; g.lineWidth = 3; g.stroke(); g.fillStyle = ink; }
+          if (m.cell) { g.textAlign = 'center'; return text(m.label, x + wide / 2, y + 2, wide, 38, 800); }
           g.textAlign = 'left';
-          text(m.label, 28, y, m.turn ? 262 : w - 56, 27, m.turn ? 500 : 800);
+          if (m.turn) {
+            g.font = '500 21px Saira, sans-serif';
+            const two = g.measureText(m.label).width > 270 ? wrap(g, m.label, 270) : null;        // los nombres largos, en dos líneas
+            if (two?.length === 2) { text(two[0], 28, y - 10, 270, 20); text(two[1], 28, y + 11, 270, 20); } else text(m.label, 28, y, 262, 27);
+          } else text(m.label, 28, y, w - 90, 27, 800);
+          if (m.more) { g.textAlign = 'center'; text('›', 612, y - 2, 30, 36, 800); }
           if (!m.turn) return;
           g.textAlign = 'center';
           g.font = '800 21px Saira, sans-serif';
           if (g.measureText(m.value).width <= 268) text(m.value, 460, y, 268, 27, 800);
-          else {                                               // los nombres largos, en dos líneas
+          else {
             const words = m.value.split(' '), first = [];
             while (first.join(' ').length < m.value.length / 2 - 2) first.push(words.shift());
             text(first.join(' '), 460, y - 10, 268, 20, 800); text(words.join(' '), 460, y + 11, 268, 20, 800);
@@ -706,9 +753,25 @@
         g.globalAlpha = 0.8; g.textAlign = 'center'; text(T.t('vrMenuHelp'), w / 2, h - 26, w - 40, 22); g.globalAlpha = 1;
       });
     }
+    // La barra del epílogo: por dónde va la cinta y qué hace cada botón.
+    paintBar(view) {
+      const { ink } = this.host, paper = view.palette[11], hot = view.shade(4, 0).base, { where, at } = this.host.tape(), x = Math.round(at * 960);
+      this.bar.paint([ink, paper, hot, T.lang, where, x].join('|'), (g, w, h) => {
+        g.fillStyle = paper; g.globalAlpha = 0.93; g.beginPath(); g.roundRect(0, 0, w, h, 28); g.fill(); g.globalAlpha = 1;
+        g.textBaseline = 'middle'; g.fillStyle = ink; g.textAlign = 'left';
+        g.font = '800 46px Saira, sans-serif'; g.fillText(T.t('epilogue'), 32, 46);
+        g.textAlign = 'right'; g.font = '500 38px Saira, sans-serif'; g.fillText(where, w - 32, 46);
+        g.globalAlpha = 0.25; g.fillRect(32, 92, w - 64, 10); g.globalAlpha = 1;
+        g.fillStyle = hot; g.fillRect(32, 92, x, 10); g.beginPath(); g.arc(32 + x, 97, 16, 0, TAU); g.fill();
+        g.fillStyle = ink; g.textAlign = 'center'; g.font = '500 32px Saira, sans-serif';
+        const lines = wrap(g, T.t('vrTape'), w - 64);
+        lines.forEach((line, i) => g.fillText(line, w / 2, 172 + (i - (lines.length - 1) / 2) * 40));
+      });
+    }
 
     // Mandos de las gafas, con los números de botón de WebXR: 0 gatillo, 1 lateral, 3 joystick, 4 A o X, 5 B o Y.
     buttons() {
+      const { host } = this;
       for (const source of this.session.inputSources) {
         const pad = source.gamepad;
         if (!pad) continue;
@@ -717,32 +780,43 @@
         const wide = Math.abs(x) >= Math.abs(y), far = a => (was[a] ? 0.4 : 0.6);
         const now = { left: wide && x < -far('left'), right: wide && x > far('right'), down: !wide && y > far('down'), up: !wide && y < -far('up'), drop: on(0), pause: on(1), centre: on(3), rotateC: on(4), rotateCC: on(5) };
         this.held.set(id, now);
-        for (const a in now) if (now[a] !== !!was[a]) this.button(a, now[a]);
+        for (const a in now) if (now[a] !== !!was[a]) this.button(a, now[a], id === 'left' && host.pair);
       }
     }
-    button(a, down) {
+    button(a, down, other) {
       const { host } = this, { match } = host;
       if (a === 'centre') { if (down) this.base = null; return; }
-      const menu = this.list();
+      if (host.rewinding) {
+        const dir = { left: -1, right: 1 }[a];
+        if (dir) down ? host.scrub(dir) : host.unscrub(dir);
+        else if (down && (a === 'drop' || a === 'rotateC')) host.playOn();
+        else if (down && (a === 'rotateCC' || a === 'pause')) host.leaveRewind();
+        return;
+      }
+      const menu = this.list(), shut = () => { this.open = false; host.shut(); };
       if (menu) {
         if (!down) return;
-        const row = menu[this.row];
-        if (a === 'up' || a === 'down') this.row = (this.row + (a === 'up' ? menu.length - 1 : 1)) % menu.length;
-        else if (a === 'left' || a === 'right') row.turn?.(a === 'left' ? -1 : 1);
-        else if (a === 'drop' || a === 'rotateC') { if (row.turn) row.turn(1); else if (row.id === 'exit') this.session.end(); else { this.open = false; row.act(); } }
-        else if (a === 'pause') { if (match.paused) host.pause(false); this.open = false; }
-        else if (a === 'rotateCC') this.session.end();
+        const row = menu[this.row], dir = { left: -1, right: 1 }[a];
+        if (a === 'up' || a === 'down') this.walk(0, a === 'up' ? -1 : 1);
+        else if (dir) row.cell ? this.walk(dir, 0) : row.turn?.(dir);
+        else if (a === 'drop' || a === 'rotateC') {
+          if (row.turn) row.turn(1);
+          else if (row.id === 'exit') this.session.end();
+          else { if (row.close) shut(); row.act(); }
+        } else if (a === 'pause') { if (host.ended) return; if (match.paused) host.pause(false); shut(); }
+        else if (a === 'rotateCC') menu.back ? menu.back() : this.session.end();
         return;
       }
       if (down && host.over) {
         if (a === 'drop') host.again();
-        else if (a === 'pause') { this.open = true; this.row = 0; }
+        else if (a === 'rotateC' && host.canRewind()) host.openRewind();
+        else if (a === 'pause') this.open = true;
         else if (a === 'rotateCC') this.session.end();
         return;
       }
       if (a === 'up') return;
       if (a === 'pause') { if (down) host.pause(true); return; }
-      down ? host.press(a) : host.release(a);
+      down ? host.press(a, other) : host.release(a, other);
     }
     rumble(force, ms) { for (const s of this.session.inputSources) s.gamepad?.hapticActuators?.[0]?.pulse?.(force, ms); }
   }
