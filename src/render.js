@@ -40,7 +40,7 @@
   // Formas del tubo. `f` dice cuánto se aleja la pared según el ángulo; `twist` retuerce el tubo y `bend` lo curva.
   // Con dos jugadores, las formas con esquinas se encogen para no chocar con el mapa.
   // `fit` lo ajusta al lienzo y `spinFit`, cuando el escenario gira entero. `sharp` es la versión poligonal.
-  const one = () => 1;
+  const one = () => 1, FLOW = 24000;             // ms que tardan en recorrer el tubo la metamorfosis y las torsiones de la caracola
   // Metamorfosis: por el camino hacia el fondo, círculo, cuadrado, flor y otra vez círculo. `d` es la fase, de 0 a 1.
   const STAGES = [one, a => 0.93 * (Math.abs(Math.cos(a)) ** 5 + Math.abs(Math.sin(a)) ** 5) ** (-1 / 5), a => 0.95 * (1 + 0.12 * Math.cos(6 * a))];
   const morph = (a, d) => {
@@ -57,10 +57,11 @@
     // La copia va girada lo mismo que el último anillo, así que encaja con él. Con más torsión, las esquinas de un anillo
     // taparían las casillas del anterior.
     escher: { f: a => (Math.abs(Math.cos(a)) ** 6 + Math.abs(Math.sin(a)) ** 6) ** (-1 / 6), fit: 0.95, spinFit: 0.8, sharp: a => 1 / Math.max(Math.abs(Math.cos(a)), Math.abs(Math.sin(a))), twist: Math.PI / 4, bend: 0, core: 76 },
-    // El mismo infinito en redondo. Sin esquinas que tapen nada, puede retorcerse más.
-    vortex: { f: one, twist: Math.PI / 2, bend: 0, core: 76 },
+    // El mismo infinito en un cilindro recto.
+    vortex: { f: one, twist: 0, bend: 0, core: 76 },
     // Redondo y curvado: cada copia sale desviada y girada respecto a la anterior, como las vueltas de una caracola.
-    shell: { f: one, twist: Math.PI / 2, bend: 0.9, core: 112 },
+    // Además, `wind` lo retuerce por el camino hacia un lado, hacia el contrario y otra vez hacia el primero.
+    shell: { f: one, twist: 0.8, wind: 0.5, bend: 0.9, core: 112 },
     // La sección cambia con la profundidad y acaba como empezó, así que la copia del fondo encaja.
     morph: { f: a => morph(a, 0), morph, fit: 0.93, spinFit: 0.85, twist: Math.PI / 4, bend: 0, core: 76 },
   };
@@ -74,7 +75,7 @@
       this.opts = { ghost: true, modern: true, effects: true, tilt: true, smooth: true, round: true, turn: false, shape: 'round' };
       this.layers = {};            // partes ya dibujadas que se reutilizan mientras no cambien
       this.stamp = 0;
-      this.flow = 0;               // fase de la metamorfosis, que avanza despacio
+      this.flow = 0;               // fase de la metamorfosis o de la caracola, que avanza despacio
       this.shape = SHAPES.round;
       this.sway = [0, 0];
       this.eye = 0;                // 3D: lo que se desplaza el fondo para este ojo (0, sin 3D)
@@ -212,7 +213,12 @@
     along(r) { return Math.log(397 / r) / Math.log(397 / this.shape.core); }
     angle(c, r = 397) { return ((c - 0.5) / this.board.s.cols) * TAU + this.spin + this.twisted(r) - Math.PI / 2; }
     // Cuánto se ha retorcido el tubo a la profundidad del radio r.
-    twisted(r) { const { twist, core } = this.shape; return twist && twist * (core ? this.along(r) : 1 - r / 397); }
+    twisted(r) {
+      const { twist, core, wind } = this.shape;
+      if (!twist || !core) return twist && twist * (1 - r / 397);
+      const d = this.along(r);
+      return twist * d + (wind ? wind * (Math.sin((d + this.flow) * TAU) - Math.sin(this.flow * TAU)) : 0);
+    }
     // Columna del tubo que hay bajo un punto del lienzo (para el ratón).
     columnAt(x, y) {
       const { cols } = this.board.s, turn = ([cx, cy], r) => Math.atan2(y - cy, x - cx) + Math.PI / 2 - this.spin - this.twisted(r);
@@ -539,7 +545,7 @@
       this.shape = SHAPES[this.opts.shape] ?? SHAPES.round;
       // Las curvas se mueven despacio; sin efectos se quedan quietas.
       const flow = effects ? t : 0;
-      this.flow = this.shape.morph ? (flow / 24000) % 1 : 0;
+      this.flow = this.shape.morph || this.shape.wind ? (flow / FLOW) % 1 : 0;
       this.sway = [Math.cos(flow / 5200) * 115, Math.sin(flow / 3900 - 0.7) * 90];
       this.turnTo(half, fresh, sec);
       this.spin = this.tube ? (1 - intro) * -0.9 + this.turn : 0;
@@ -936,5 +942,5 @@
     });
   }
 
-  Object.assign(T, { SHAPES, colors: { rgb, mix, degrade }, View, PRESETS, drawNext, drawMap, CANVAS: SIZE });
+  Object.assign(T, { SHAPES, FLOW, colors: { rgb, mix, degrade }, View, PRESETS, drawNext, drawMap, CANVAS: SIZE });
 })();

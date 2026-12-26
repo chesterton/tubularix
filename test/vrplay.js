@@ -1,4 +1,4 @@
-// VR: profundidad, epílogo, dos jugadores y online (con otro navegador sin gafas y con otro con ellas). Uso: node vrplay.js solo|online; PEERSRV como en online.js.
+// VR: profundidad, epílogo, dos jugadores y online (con otro navegador sin gafas y con otro con ellas). Uso: node vrplay.js solo|menu|online; PEERSRV como en online.js.
 const { chromium } = require('/opt/node-tools/node_modules/playwright'), { spawn } = require('child_process'), part = process.argv[2];
 const wait = ms => new Promise(r => setTimeout(r, ms)), ok = (n, v, x = '') => console.log(v ? 'ok  ' : 'FALLO', n, x), PORT = 9125, errs = [];
 async function open(vr) {
@@ -38,6 +38,22 @@ const lose = async o => { for (let i = 0; i < 60 && !await o.get('m.s.over'); i+
     await A.stick(1, 0); ok('y el derecho, al 1', (await A.get('m.boards.map(b=>b.s.cur.x).join()')).split(',')[0] !== y.split(',')[0]); await A.shot(6);
     await A.btn('squeeze'); await wait(150); await A.shot(7); await A.pick('Tipo de juego'); await A.go('Cómo se juega'); await A.stick(1, 0); await A.pick('Empezar una nueva'); await wait(2000);
     const c = await A.get('[m.boards[0].s.cur.x,m.boards[0].s.mate.cur.x].join()'); await A.stick(1, 0, 'left'); await wait(100); const d = await A.get('[m.boards[0].s.cur.x,m.boards[0].s.mate.cur.x].join()'); ok('cooperativo, cada mando su pieza', c.split(',')[0] === d.split(',')[0] && c.split(',')[1] !== d.split(',')[1], `${c} / ${d}`); await A.shot(8);
+    await A.b.close();
+  } else if (part === 'menu') {
+    const A = await open(true);
+    // Señala el punto (u, v) del lienzo del menú, en la fila que se llame así.
+    const aim = (label, u) => A.p.evaluate(([label, u]) => { const V = Tubularix.debug.vr, i = V.list().findIndex(r => r.label === label), [, y, , h] = V.plan.spots[i], m = V.board, { wide, high } = V.menu, X = (u / 640 - 0.5) * wide, Y = (0.5 - (y + h / 2) / 760) * high, to = [0, 1, 2].map(k => m[12 + k] + m[k] * X + m[4 + k] * Y), c = dev.controllers.right, o = [0.1, -0.3, -0.1], d = to.map((v, k) => v - o[k]), l = Math.hypot(...d), n = d.map(v => v / l), w = 1 - n[2], z = Math.hypot(n[1], n[0], w); c.position.set(o[0], o[1] + 1.6, o[2]); c.quaternion.set(n[1] / z, -n[0] / z, 0, w / z); }, [label, u]);
+    const at = async (label, u) => { await aim(label, u); await wait(200); await A.btn('trigger'); return A.get('c.vr.depth'); };
+    await A.p.evaluate(() => dev.controllers.left.quaternion.set(0, 1, 0, 0)); await A.p.evaluate(() => { const c = dev.controllers.right; c.position.set(0.1, 1.2, -0.1); c.quaternion.set(0, 0, 0, 1); });
+    await A.btn('squeeze'); await wait(200); const D = 'Profundidad del tubo';
+    ok('flecha izquierda: baja', await at(D, 312) === 90); ok('mitad izquierda del valor: baja', await at(D, 420) === 80); ok('flecha derecha: sube', await at(D, 612) === 90); ok('el nombre: sube', await at(D, 100) === 100);
+    ok('animar, apagado de fábrica', await A.get('c.vr.animate') === false && await A.get('V.scenes[0].flex ?? null') === null); await aim('Animar las formas', 312); await wait(200); await A.btn('trigger'); await A.go('Forma del tubo'); await A.stick(-1, 0); await wait(200); ok('se enciende', await A.get('c.vr.animate && V.scenes[0].flex.kind') === 3); await A.shot(20);
+    await A.p.evaluate(() => { const c = dev.controllers.right; c.position.set(0.1, 1.2, -0.1); c.quaternion.set(0, 1, 0, 0); }); await wait(150);
+    await A.btn('squeeze'); await lose(A); await wait(600); const note = await A.get('H.placed'); ok('avisa del récord', /Puesto 1, como VR/.test(note), note); await A.shot(21);
+    await A.btn('squeeze'); await A.pick('Mejores puntuaciones'); await wait(150); ok('lista de récords', await A.get('V.list().page') === 'scores' && /^1\. VR/.test(await A.get('V.list()[V.row].label')), await A.get('V.list()[V.row].label+V.list()[V.row].value')); await A.shot(22);
+    await A.pick('Nombre'); await wait(150); ok('página del nombre', await A.get('V.list().page') === 'name'); for (const c of ['A', 'N', 'A', '␣', 'B', '←', 'B', '2']) await A.p.evaluate(c => Tubularix.debug.vr.list().find(r => r.label === c).act(), c); ok('mayúsculas solas', await A.get('V.list().big').then(v => v.replace(/\u2007/g, ' ')) === 'Ana B2', await A.get('V.list().big')); await wait(150); await A.shot(23);
+    await A.stick(1, 0); await A.stick(1, 0); ok('se recorre con el joystick', await A.get('V.row') === 2); await A.pick('Guardar'); await wait(150); ok('el récord cambia de nombre y se guarda', await A.p.evaluate(() => JSON.stringify(localStorage)).then(v => /Ana B2/.test(v)) && /Ana B2/.test(await A.get('V.list()[0].label')));
+    await A.btn('b-button'); await wait(100); await A.pick('Salir de la realidad virtual'); await wait(500); ok('fuera de las gafas sigue ahí', await A.p.evaluate(() => { document.querySelector('dialog[open] #close')?.click(); document.querySelector('[data-do=scores]').click(); return document.querySelector('#scores').textContent; }).then(v => /Ana B2/.test(v)));
     await A.b.close();
   } else {
     const srv = spawn('node', [`${process.env.PEERSRV ?? '/tmp/peersrv'}/node_modules/peer/dist/bin/peerjs.js`, '--port', PORT, '--path', '/', '--host', '127.0.0.1'], { stdio: 'ignore' }); await wait(900);

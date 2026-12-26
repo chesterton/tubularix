@@ -15,7 +15,7 @@
     colors: { preset: 'tunnel', custom: T.PRESETS.tunnel.slice(), deg: { empty: [100, 0], grid: [100, 0], piece: [100, 0] } },
     video: { look: 'modern', shake: !calm, effects: !calm, tilt: !calm, smooth: true, round: true, shape: 'round', fps: 0, volume: 60 },
     stereo: { format: 'sbs', depth: 40, swap: false, volume: true },
-    vr: { distance: 110, depth: 100, sharp: 'high' },
+    vr: { distance: 110, depth: 100, animate: false, sharp: 'high' },
     sound: { on: true, music: 'tunnel', loop: true, volume: 40 },
     name: '',
   });
@@ -86,8 +86,9 @@
       T.sound.unlock();
       last = performance.now();
     },
-    again() { if (match.pos) record(match.pos, cfg.name || 'VR'); match.pos = 0; start(); if (!live()) count = 1500; },
-    left() { last = performance.now(); pause(true); hands.forEach(h => h.clear()); if (net && !net.session) openOnline(); else if (match.pos && !opened()) askName(); },
+    get placed() { return match.placed ? t('vrRecord', match.placed, scores.last.name) : ''; },
+    again() { start(); if (!live()) count = 1500; },
+    left() { last = performance.now(); pause(true); hands.forEach(h => h.clear()); if (net && !net.session) openOnline(); },
   });
   let vrPage = 'main', typed = '';             // página del menú de las gafas y código que se está escribiendo
   const hands = [new T.Hands(cfg.input), new T.Hands(cfg.input)];
@@ -248,7 +249,9 @@
     else if (boards.length === 1) {
       const pos = rank(boards[0].s.score);
       const mine = match;
-      if (pos) { match.pos = pos; setTimeout(() => match === mine && match.pos && !opened() && !vr.on && askName(), 700); }
+      // Con las gafas se apunta en el momento, con el último nombre usado; se puede cambiar desde el menú.
+      if (pos && vr.on) { record(pos, cfg.name || 'VR'); match.placed = pos; }
+      else if (pos) { match.pos = pos; setTimeout(() => match === mine && match.pos && !opened() && !vr.on && askName(), 700); }
     }
   }
 
@@ -262,7 +265,6 @@
 
   function openRewind() {
     if (!canRewind()) return;
-    if (match.pos && vr.on) { record(match.pos, cfg.name || 'VR'); match.pos = 0; }
     if (match.pos) { askName(); match.then = true; return; }
     const at = tape.end, { marks } = tape;
     hands.forEach(h => h.clear());
@@ -882,7 +884,7 @@
         + check('video.round', t('round')) + check('video.shake', t('shake')) + check('video.effects', t('effects')) + check('video.tilt', t('tilt')) + check('video.smooth', t('smooth')) + select('video.fps', t('fps'), [[30, 30], [60, 60], [120, 120], [0, t('fpsAll')]]) + `<p class="note">${t('fpsHelp')}</p>`,
       '3d': () => `<h3>${t('d3screen')}</h3><button class="main" id="go3d" data-do="stereo">${t(stereo.on ? 'd3off' : 'd3on', 3)}</button><h3>${t('d3format')}</h3>${radios('stereo.format', [['sbs', t('d3sbs')], ['tab', t('d3tab')], ['ana', t('d3ana')]])}<br>`
         + range('stereo.depth', t('d3depth'), 0, 100) + check('stereo.volume', t('d3volume')) + check('stereo.swap', t('d3swap')) + `<p class="note">${t('d3help')}</p><h3>${t('vr')}</h3>${vr.state === 'yes' ? `<button class="main" id="govr" data-do="vr">${t('vrEnter')}</button>` : `<p>${t({ wait: 'vrLooking', https: 'vrHttps', no: 'vrNone' }[vr.state])}</p>`}${vr.failed ? `<p class="bad" role="alert">${t('vrFail')}</p>` : ''}`
-        + range('vr.distance', t('vrSize'), 60, 250) + range('vr.depth', t('vrDepth'), 50, 200) + select('vr.sharp', t('vrSharp'), [['normal', t('vrNormal')], ['high', t('vrHigh')], ['max', t('vrMax')]]) + `<p class="note">${t('vrSharpHelp')}${vr.size ? ` ${t('vrLast', ...vr.size)}` : ''}${vr.from ? ` ${t('vrFrom', ...vr.from)}` : ''}</p>` + `<p class="note">${t('vrHelp')}</p>`,
+        + range('vr.distance', t('vrSize'), 60, 250) + range('vr.depth', t('vrDepth'), 50, 200) + check('vr.animate', t('vrAnimate')) + `<p class="note">${t('vrAnimateHelp')}</p>` + select('vr.sharp', t('vrSharp'), [['normal', t('vrNormal')], ['high', t('vrHigh')], ['max', t('vrMax')]]) + `<p class="note">${t('vrSharpHelp')}${vr.size ? ` ${t('vrLast', ...vr.size)}` : ''}${vr.from ? ` ${t('vrFrom', ...vr.from)}` : ''}</p>` + `<p class="note">${t('vrHelp')}</p>`,
       sound: () => `${check('sound.on', t('playMusic', esc(T.keyName(cfg.input.keys.music))))}<h3>${t('music')}</h3>${radios('sound.music', Object.keys(T.music.tracks).map(k => [k, t(`mu_${k}`)]), 'tunes')}
         ${check('sound.loop', t('loop'))}${range('sound.volume', t('musicVolume'), 0, 100)}${range('video.volume', t('volume'), 0, 100)}<p class="note">${t('musicHelp')}</p>`,
     };
@@ -899,7 +901,7 @@
     const tunes = Object.keys(T.music.tracks).map(k => [k, t(`mu_${k}`)]), tune = cfg.sound.on ? 1 + tunes.findIndex(([k]) => k === cfg.sound.music) : 0;
     const colors = [['tunnel', 'cTunnel'], ['original', 'cOriginal'], ['black', 'cBlack'], ['dark', 'cDark'], ['clear', 'cClear'], ['neon', 'cNeon'], ['print', 'cPrint'], ['custom', 'cCustom']].map(([k, l]) => [k, t(l)]);
     const again = { label: t('startNew'), close: true, act: () => vr.host.again() }, go = page => () => { vrPage = page; };
-    const page = (name, title, rows, more) => Object.assign(rows, { page: name, title, back: name === 'main' ? null : go(name === 'code' ? 'online' : 'main'), ...more });
+    const page = (name, title, rows, more) => Object.assign(rows, { page: name, title, back: name === 'main' ? null : go({ code: 'online', name: 'scores' }[name] ?? 'main'), ...more });
     const back = to => ({ label: t('vrBack'), act: go(to), gap: true }), g = cfg.game, two = +g.players === 2, columns = g.rules === 'columns';
     const kind = [
       pick('game.rules', t('rules'), [['tetris', t('rulesTetris')], ['columns', t('rulesColumns')]]),
@@ -910,6 +912,20 @@
     ], level = [{ label: t('startLevel'), value: String(g.startLevel), turn: d => set('game.startLevel', ((+g.startLevel + d + 49) % 50) + 1) }, ...(columns ? [pick('game.gemColors', t('gems'), [4, 5, 6].map(n => [n, String(n)]))] : [])];
 
     if (live() && net.why) return page('ended', t('onEnd'), [{ label: t('startNew'), close: true, act: () => { dropNet(); vr.host.again(); } }, { label: t('vrExit'), id: 'exit', gap: true }], { text: [t(`why_${net.why}`)] });
+    if (vrPage === 'scores') {
+      const list = scores[board(match.cfg)] ?? [], at = list.indexOf(scores.last);
+      return page('scores', t('scores'), [
+        ...list.map((r, i) => ({ label: `${i + 1}. ${r.name}`, value: String(+r.score), act() {} })),
+        { label: t('name'), value: cfg.name || 'VR', more: true, gap: true, act: () => { typed = cfg.name; vrPage = 'name'; } }, back('main'),
+      ], { first: at < 0 ? list.length : at, text: [list.length ? modeName(match.cfg) : t('noScores')] });
+    }
+    // El nombre se escribe con las letras del menú, como el código. El récord recién hecho cambia con él.
+    if (vrPage === 'name') {
+      const type = c => { if (typed.length < 14) typed += /(^|[ -])$/.test(typed) ? c : c.toLowerCase(); };
+      return page('name', t('enterName'), [...'ABCDEFGHIJKLMNÑOPQRSTUVWXYZ0123456789-'].map(c => ({ label: c, cell: true, act: () => type(c) })).concat(
+        { label: '␣', cell: true, act: () => { if (typed && !typed.endsWith(' ')) type(' '); } }, { label: '←', cell: true, act: () => { typed = typed.slice(0, -1); } },
+        { label: t('save'), act: () => { cfg.name = typed.trim() || 'VR'; save(); if (match.placed) { scores.last.name = cfg.name; store.set('scores', scores); } vrPage = 'scores'; } }, back('scores')), { big: typed.replace(/ /g, '\u2007') || '·' });
+    }
     if (vrPage === 'game' && !live()) return page('game', t('gameType'), [
       { ...pick('game.players', t('players'), [[1, t('one')], [2, t('two')]]), turn() { if (!two && g.who.every(w => w === 'human')) g.who[1] = 'normal'; set('game.players', two ? 1 : 2); } },
       ...(two ? [team] : []), ...kind,
@@ -942,9 +958,11 @@
       flag('play.ghost', t('showGhost'), look),
       { label: t('vrSize'), value: `${(cfg.vr.distance / 100).toFixed(1)} m`, turn: d => set('vr.distance', Math.min(250, Math.max(60, cfg.vr.distance + d * 10))), ...look },
       { label: t('vrDepth'), value: `${cfg.vr.depth} %`, turn: d => set('vr.depth', Math.min(200, Math.max(50, cfg.vr.depth + d * 10))), ...look },
+      flag('vr.animate', t('vrAnimate'), look),
       { label: t('music'), value: tune ? tunes[tune - 1][1] : off, music: true, turn: d => { const n = (tune + d + tunes.length + 1) % (tunes.length + 1); if (n) cfg.sound.music = tunes[n - 1][0]; set('sound.on', n > 0); } },
       ...(live() ? [{ label: t('onLeave'), gap: true, close: true, act: () => { dropNet(); vr.host.again(); } }]
         : [{ label: t('gameType'), more: true, gap: true, act: go('game') }, { label: t('online'), more: true, act: go('online') }]),
+      { label: t('scores'), more: true, act: go('scores') },
       { label: t('vrExit'), id: 'exit', gap: true },
     ]);
   }
@@ -1243,7 +1261,9 @@
       <tr><td>${t('restartKey')}</td><td colspan="2">${esc(T.keyName(k.restart))}</td><td>${cfg.pad.map.restart.map(b => T.PAD_NAMES[b]).join(' ')}</td></tr>
       <tr><td>${t('musicKey')}</td><td colspan="2">${esc(T.keyName(k.music))}</td><td></td></tr>
       <tr><td>${t('epiKey')}</td><td colspan="2">${esc(T.keyName(k.epilogue))}</td><td>${cfg.pad.map.epilogue.map(b => T.PAD_NAMES[b]).join(' ')}</td></tr></table></div>
-      <p>${t('fsHelp')}</p><h3>${t('mouse')}</h3><p>${t('mouseHelp')}</p><h3>${t('about')}</h3><p>${t('version', RELEASE)}</p><p>${t('credits')}</p><p>${t('contact')}: <a href="mailto:tubularix@gmail.com">tubularix@gmail.com</a></p><p class="dedication">${t('dedication')}<span>Miguel</span></p>`);
+      <p>${t('fsHelp')}</p><h3>${t('mouse')}</h3><p>${t('mouseHelp')}</p><h3>${t('about')}</h3><p>${t('version', RELEASE)}</p><p>${t('credits')}</p><p>${t('contact')}: <a href="mailto:tubularix@gmail.com">tubularix@gmail.com</a></p>
+      <p>${t('webs')}:<br><a href="https://tubularix.sourceforge.net/" target="_blank" rel="noopener">tubularix.sourceforge.net</a><br><a href="https://github.com/chesterton/tubularix" target="_blank" rel="noopener">github.com/chesterton/tubularix</a></p>
+      <h3>${t('privacy')}</h3><p>${t('privacyHelp')}</p><p class="dedication">${t('dedication')}<span>Miguel</span></p>`);
   }
 
   /* ---------- Puntuaciones: diez por modo, aparte las de tamaño personalizado ---------- */

@@ -1,12 +1,13 @@
 /* Realidad virtual con WebXR y WebGL 2: la misma partida, con el tablero construido en 3D delante del jugador.
    Usa el estado del motor y el de cada View (posición visual, destellos, colores); no cambia ninguna regla.
    El aspecto es el de Opciones: formas, colores, estilo de los bloques y efectos. Para no marear, aquí no hay temblor, ni tubo
-   inclinado, ni escenario giratorio, y las curvas están quietas.
+   inclinado, ni escenario giratorio, y las formas están quietas, salvo que se pida animarlas (`flex`).
    Medidas en metros. El jugador mira hacia -z y la boca del tubo queda a MOUTH de sus ojos. */
 (() => {
   const T = Tubularix, TAU = Math.PI * 2, { rgb, mix, degrade } = T.colors;
-  const MOUTH = 0.95, RADIUS = 0.62, DEEP = 0.2, HIGH = 0.055, FLOATS = 12, FINE = 2;      // FINE: píxeles de los rótulos por cada uno de sus medidas
+  const MOUTH = 0.95, RADIUS = 0.62, DEEP = 0.2, HIGH = 0.055, FLOATS = 15, FINE = 2;      // FINE: píxeles de los rótulos por cada uno de sus medidas
   const GLOW = [0.35, 0.6, 0.8, 0.6, 0.35, 0.15], BAND = 0.006;      // aro del fondo
+  const BEND = [0.19, -0.11];          // hacia dónde se curvan las formas cuando están quietas
   const LONG = 2.6, COPIES = [1, 0.72, 0.52, 0.37], INNER = BAND * GLOW.length;        // lo que sigue el tubo más allá del fondo, y las repeticiones del infinito
   const clamp = (v, a, b) => Math.min(b, Math.max(a, v)), ease = t => 1 - (1 - t) ** 3;
 
@@ -17,9 +18,29 @@
   const place = (x, y, z, turn = 0) => { const c = Math.cos(turn), s = Math.sin(turn); return new Float32Array([c, 0, -s, 0, 0, 1, 0, 0, s, 0, c, 0, x, y, z, 1]); };
 
   const VERT = `#version 300 es
-    layout(location=0) in vec3 pos; layout(location=1) in vec3 nor; layout(location=2) in vec4 col; layout(location=3) in vec2 cell;
+    layout(location=0) in vec3 pos; layout(location=1) in vec3 nor; layout(location=2) in vec4 col; layout(location=3) in vec2 cell; layout(location=4) in vec3 way;
+    // Formas animadas: la malla no cambia; aquí se mueve cada punto desde su sitio en la forma quieta. way: ángulo, recorrido y curva.
+    // flex: qué se mueve (1 curvas, 2 caracola, 3 metamorfosis), fase, columnas si es poligonal y torsión; bend: curva quieta y movida.
+    uniform vec4 flex, bend;
+    const float TAU = 6.2831853;
+    float stage(int i, float a) { return i == 0 ? 1. : i == 1 ? .93 * pow(pow(abs(cos(a)), 5.) + pow(abs(sin(a)), 5.), -.2) : .95 * (1. + .12 * cos(6. * a)); }
+    float morph(float a, float d) { float q = fract(d) * 3., i = min(floor(q), 2.); return mix(stage(int(i), a), stage(int(i + 1.) % 3, a), smoothstep(0., 1., q - i)); }
+    float grown(float a) { return morph(a, way.y + flex.y) / morph(a, way.y); }
     uniform mat4 model, view, proj; out vec4 c; out vec2 g; out vec3 p, n; out float z;
-    void main() { vec4 q = view * model * vec4(pos, 1.); p = q.xyz; n = mat3(view) * mat3(model) * nor; c = col; g = cell; z = -pos.z; gl_Position = proj * q; }`;
+    void main() {
+      vec3 P = pos, N = nor;
+      if (flex.x > .5 && way.y > -5.) {
+        vec2 e = P.xy - way.z * bend.xy;
+        if (flex.x > 2.5) {
+          if (flex.z > .5) { float t = way.x / TAU * flex.z + .5, i = floor(t + 1e-4); e *= mix(grown((i - .5) / flex.z * TAU), grown((i + .5) / flex.z * TAU), t - i); }
+          else e *= grown(way.x);
+        } else if (flex.x > 1.5) {
+          float t = flex.w * (sin((way.y + flex.y) * TAU) - sin(flex.y * TAU) - sin(way.y * TAU)); mat2 m = mat2(cos(t), -sin(t), sin(t), cos(t));
+          e = m * e; N.xy = m * N.xy;
+        }
+        P.xy = e + way.z * bend.zw;
+      }
+      vec4 q = view * model * vec4(P, 1.); p = q.xyz; n = mat3(view) * mat3(model) * N; c = col; g = cell; z = -pos.z; gl_Position = proj * q; }`;
   // mode 0: pared con rejilla; 1: bloque; 2: color liso; 3: panel con textura.
   // look: 0 plano, 1 relieve, 2 gradiente. kind: brillo redondeado, joya en el pozo, sentido de la luz.
   // hot: luz que sale del fondo al hacer líneas; wave: profundidad y fuerza de la onda; tone: cuánto se atenúan las repeticiones del infinito.
@@ -113,7 +134,7 @@
       this.vao = gl.createVertexArray(); this.buffer = gl.createBuffer(); this.index = gl.createBuffer();
       gl.bindVertexArray(this.vao);
       gl.bindBuffer(gl.ARRAY_BUFFER, this.buffer);
-      [[3, 0], [3, 3], [4, 6], [2, 10]].forEach(([size, at], i) => { gl.enableVertexAttribArray(i); gl.vertexAttribPointer(i, size, gl.FLOAT, false, FLOATS * 4, at * 4); });
+      [[3, 0], [3, 3], [4, 6], [2, 10], [3, 12]].forEach(([size, at], i) => { gl.enableVertexAttribArray(i); gl.vertexAttribPointer(i, size, gl.FLOAT, false, FLOATS * 4, at * 4); });
       gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, this.index);
       gl.bindVertexArray(null);
       this.room = 0;
@@ -132,6 +153,7 @@
         const p = i === 0 ? a : i === 1 ? b : i === 2 ? c : d, q = many ? color[i] : color, w = cells && cells[i];
         v[at++] = p[0]; v[at++] = p[1]; v[at++] = p[2]; v[at++] = nx; v[at++] = ny; v[at++] = nz;
         v[at++] = q[0] / 255; v[at++] = q[1] / 255; v[at++] = q[2] / 255; v[at++] = q[3] ?? alpha; v[at++] = w ? w[0] : 0; v[at++] = w ? w[1] : 0;
+        v[at++] = p[3] ?? 0; v[at++] = p[4] ?? -9; v[at++] = p[5] ?? 0;      // solo los puntos del tubo se animan
       }
       this.n += 4;
     }
@@ -206,7 +228,7 @@
       const { view } = this;
       if (view.tube && !view.opts.round) {
         const i = Math.floor(c + 1e-7), f = c - i;
-        if (f > 1e-6) { const a = this.spot(i, k, h), b = this.spot(i + 1, k, h); return [a[0] + (b[0] - a[0]) * f, a[1] + (b[1] - a[1]) * f, a[2]]; }
+        if (f > 1e-6) { const a = this.spot(i, k, h), b = this.spot(i + 1, k, h); return a.map((v, i) => v + (b[i] - v) * f); }
         c = i;
       }
       return this.spot(c, k, h);
@@ -222,15 +244,15 @@
       if (!row) {
         const r = view.radius(k), z = this.depth(k), bend = (view.curve(r) * z) / MOUTH, a = view.twisted(r) - Math.PI / 2;
         if (this.known.size > 3000) this.known.clear();
-        this.known.set(k, (row = [z, Math.cos(a), Math.sin(a), bend * 0.19, bend * 0.11, r]));
+        this.known.set(k, (row = [z, Math.cos(a), Math.sin(a), bend * BEND[0], bend * BEND[1], r, view.shape.core ? view.along(r) : 0, bend]));
       }
       if (!col) {
         const wide = !view.opts.round && view.shape.f === T.SHAPES.round.f ? 1 / Math.cos(Math.PI / cols) : 1, a = ((c - 0.5) / cols) * TAU;
         if (this.sides.size > 3000) this.sides.clear();
-        this.sides.set(c, (col = [RADIUS * view.wall(c) * wide, Math.cos(a), Math.sin(a)]));
+        this.sides.set(c, (col = [RADIUS * view.wall(c) * wide, Math.cos(a), Math.sin(a), a]));
       }
       const q = (view.shape.morph ? RADIUS * view.wall(c, row[5]) : col[0]) - h;
-      return [(col[1] * row[1] - col[2] * row[2]) * q + row[3], -(col[2] * row[1] + col[1] * row[2]) * q - row[4], -row[0]];
+      return [(col[1] * row[1] - col[2] * row[2]) * q + row[3], -(col[2] * row[1] + col[1] * row[2]) * q + row[4], -row[0], col[3], row[6], row[7]];
     }
 
     /* Un bloque: tres contornos (base, canto y cara) unidos por los costados. Cada contorno son dos filas de puntos, de izquierda
@@ -296,15 +318,13 @@
       const rim = modern ? mix(empty, [255, 255, 255], 0.25) : ink;
       if (view.tube) {
         const near = view.inverted ? rows : 0, end = view.inverted ? 0 : rows, N = cols * n, m = 1 / n, middle = this.at(0, end, 0), other = this.at(cols / 2, end, 0), hub = middle.map((v, i) => (v + other[i]) / 2), black = [0, 0, 0];
-        const back = ([x, y, z], far) => [x, y, z - far], mouth = this.depth(near);
+        const back = ([x, y, z, ...way], far) => [x, y, z - far, ...way], mouth = this.depth(near);
         this.range = [mouth, this.depth(end)];
         // Infinito: el tubo se repite detrás de sí mismo, girado lo mismo que su último anillo.
         // Si el tubo es curvo, cada copia empieza donde acaba el centro de la anterior.
         if (core) {
-          const next = roll(-(this.range[1] - mouth), -view.shape.twist);
-          let model = roll(0, 0);
-          next[12] = hub[0]; next[13] = hub[1];
-          this.copies = COPIES.map((tone, i) => { if (i) model = mul(model, next); return { tone, last: i === COPIES.length - 1, model }; });
+          this.link = { z: mouth - this.range[1], turn: -view.shape.twist, bend: hub[5] };
+          this.chain(BEND);
         }
         const wallColor = mix(empty, black, 0.78);
         for (let i = 0; i < N; i++) {
@@ -329,15 +349,41 @@
       wall.send(); flat.send(); hole.send(); drift.send();
     }
 
-    update(view, sec, hidden, stretch = 1) {
+    // Las repeticiones del infinito, con la curva hacia `to`.
+    chain(to) {
+      const { z, turn, bend } = this.link, next = roll(z, turn);
+      let model = WORLD;
+      next[12] = bend * to[0]; next[13] = bend * to[1];
+      this.copies = COPIES.map((tone, i) => { if (i) model = mul(model, next); return { tone, last: i === COPIES.length - 1, model }; });
+    }
+    // Formas animadas, como en la pantalla: las curvas se balancean y la metamorfosis y las torsiones de la caracola avanzan.
+    move(t, on) {
+      const { shape, tube, opts, board } = this.view, kind = !on || !tube ? 0 : shape.morph ? 3 : shape.wind ? 2 : shape.bend ? 1 : 0;
+      if (kind) this.flex = { kind, flow: (t / T.FLOW) % 1, cols: opts.round ? 0 : board.s.cols, wind: shape.wind ?? 0, to: shape.bend ? [BEND[0] * Math.cos(t / 5200), -0.149 * Math.sin(t / 3900 - 0.7)] : BEND };
+      else if (this.flex) this.flex = null; else return;
+      if (this.copies) this.chain(kind ? this.flex.to : BEND);
+    }
+    // Lo mismo que hace el sombreador, para lo que no es parte del tubo: números y chispas.
+    moved(p) {
+      const { flex: f, view } = this, [x, y, z, a, d, b] = p;
+      if (!f || d === undefined) return [x, y, z];
+      let u = x - b * BEND[0], v = y - b * BEND[1];
+      if (f.kind === 3) { const q = view.shape.morph(a, d + f.flow) / view.shape.morph(a, d); u *= q; v *= q; }
+      if (f.kind === 2) { const t = f.wind * (Math.sin((d + f.flow) * TAU) - Math.sin(f.flow * TAU) - Math.sin(d * TAU)), c = Math.cos(t), s = Math.sin(t); [u, v] = [u * c + v * s, v * c - u * s]; }
+      return [u + b * f.to[0], v + b * f.to[1], z];
+    }
+
+    update(view, sec, hidden, stretch = 1, alive = false) {
       const { s } = view.board, { rows, cols, grid, cur, mate } = s, t = (view.time += s.state === 'paused' ? 0 : sec * 1000);
       this.view = view; this.stretch = stretch;
+      view.flow = 0;                             // la malla es siempre la de la forma quieta
       if (view.clear && !s.clearing) view.clear = null;
       if (view.overAt && s.state !== 'stopped') view.overAt = 0;
       view.shape = T.SHAPES[view.opts.shape] ?? T.SHAPES.round;
       view.chase(sec);
       const { modern, gradient, round } = view.opts, look = [view.stamp, view.opts.shape, round, modern, gradient, view.opts.turn, view.opts.small, rows, cols, s.mode, s.rules, stretch].join();
       if (this.wall.key !== look) { this.wall.key = look; this.known = new Map(); this.sides = new Map(); this.cells = []; this.buildWall(); }
+      this.move(t, alive);
       this.look = modern ? (gradient ? 2 : 1) : 0;
       this.kind = [round && s.rules !== 'columns' ? 1 : 0, !view.tube && s.rules === 'columns' ? 1 : 0, view.inverted ? 0 : 1];
       this.shine(sec, t);
@@ -401,7 +447,7 @@
     light(sec, t) {
       const { view, glass } = this, { cols, rows } = view.board.s, tr = view.trail;
       for (const p of view.sparks) {
-        const k = Math.floor(p.k / cols) + 0.5, [x, y, z] = this.at((p.k % cols) + 0.5, k, HIGH), len = Math.hypot(x, y) || 1, any = a => (Math.random() - 0.5) * a, inward = view.tube ? 0.35 + Math.random() * 0.6 : 0;
+        const k = Math.floor(p.k / cols) + 0.5, [x, y, z] = this.moved(this.at((p.k % cols) + 0.5, k, HIGH)), len = Math.hypot(x, y) || 1, any = a => (Math.random() - 0.5) * a, inward = view.tube ? 0.35 + Math.random() * 0.6 : 0;
         this.sparks.push({ p: [x, y, z], v: [(-x / len) * inward + any(0.7), (-y / len) * inward + any(0.7) + (view.tube ? 0 : 0.4), 0.1 + Math.random() * 0.4], color: mix(view.shade(view.colorOf(p.v), Math.floor(k)).rgb, [255, 255, 255], 0.42), size: (0.004 + Math.random() * 0.007) * Math.max(1, -z), age: 0, life: p.life });
       }
       view.sparks = [];
@@ -427,7 +473,7 @@
       const { cols, rows } = this.view.board.s, spots = p.m.flatMap((v, k) => (v && y + (k >> 2) > -0.5 ? [k] : []));
       if (!spots.length) return null;
       const box = T.bounds(p.m), mid = [(box.l + box.r) / 2, (box.u + box.d) / 2], far = k => Math.hypot((k & 3) - mid[0], (k >> 2) - mid[1]), k = spots.reduce((a, b) => (far(b) < far(a) - 0.01 ? b : a));
-      return this.at((((x + (k & 3)) % cols) + cols) % cols + 0.5, clamp(y + (k >> 2) + 0.5, 0, rows), HIGH + 0.035);
+      return this.moved(this.at((((x + (k & 3)) % cols) + cols) % cols + 0.5, clamp(y + (k >> 2) + 0.5, 0, rows), HIGH + 0.035));
     }
     // Marca de las columnas que ocupa la pieza, en la boca del tubo o bajo el pozo.
     mark(p, x) {
@@ -537,7 +583,7 @@
       const gl = (this.gl = document.createElement('canvas').getContext('webgl2', { xrCompatible: true, antialias: true, alpha: false }));
       const p = (this.program = build(gl, VERT, FRAG));
       this.big = null;
-      this.at = Object.fromEntries(['model', 'view', 'proj', 'mode', 'line', 'look', 'kind', 'hot', 'wave', 'range', 'tone', 'reveal'].map(n => [n, gl.getUniformLocation(p, n)]));
+      this.at = Object.fromEntries(['model', 'view', 'proj', 'mode', 'line', 'look', 'kind', 'hot', 'wave', 'range', 'tone', 'reveal', 'flex', 'bend'].map(n => [n, gl.getUniformLocation(p, n)]));
       this.scenes = [new Scene(gl), new Scene(gl)];
       this.rings = new Mesh(gl); this.beam = new Mesh(gl);
       this.menu = new Panel(gl, 640, 760, 0.62); this.bar = new Panel(gl, 1024, 230, 0.9);
@@ -564,7 +610,7 @@
       seats.forEach((seat, i) => {
         const scene = this.scenes[i], mine = i === own;
         models[i] = mul(this.base, pair ? place(i ? -0.8 : 0.8, 0, -away - 0.55, i ? 0.22 : -0.22) : mine ? place(two ? -0.42 : 0, 0, -away - (two ? 0.4 : 0)) : place(0.98, 0, -away - 0.7, -0.3));
-        scene.update(seat.view, ms / 1000, hidden, cfg.vr.depth / 100);
+        scene.update(seat.view, ms / 1000, hidden, cfg.vr.depth / 100, cfg.vr.animate);
         scene.labels(seat, cfg.play.map, hidden, menu ? null : this.message(seat, mine), host.ink, two ? match.keep.won[i] : null);
         const w = seat.view.tube ? RADIUS + 0.24 : 0.7, put = (panel, ...a) => list.push([panel, mul(models[i], place(...a))]);
         if (mine && menu) {
@@ -607,21 +653,22 @@
         // Cada tablero, con sus luces, y en el infinito también sus repeticiones, de lejos a cerca.
         const once = [{ tone: 1, last: true }], each = fn => models.forEach((m, i) => {
           const s = this.scenes[i];
-          gl.uniform1i(this.at.look, s.look); gl.uniform3f(this.at.kind, ...s.kind); gl.uniform4f(this.at.hot, ...s.hot); gl.uniform2f(this.at.wave, ...s.wave); gl.uniform2f(this.at.range, ...s.range); gl.uniform1f(this.at.reveal, s.reveal);
+          gl.uniform1i(this.at.look, s.look); gl.uniform3f(this.at.kind, ...s.kind); gl.uniform4f(this.at.hot, ...s.hot); gl.uniform2f(this.at.wave, ...s.wave); gl.uniform2f(this.at.range, ...s.range); gl.uniform1f(this.at.reveal, s.reveal); this.pose(s.flex);
           for (const copy of (s.copies ?? once).slice().reverse()) { gl.uniform1f(this.at.tone, copy.tone); fn(s, copy.model ? mul(m, copy.model) : m, copy); }
         });
         each((s, m, copy) => { draw(0, s.wall, m); draw(2, s.flat, m); if (copy.last) draw(2, s.hole, m); draw(1, s.blocks, m); draw(1, s.piece, m); });
         gl.enable(gl.BLEND); gl.depthMask(false);
         gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA);
-        gl.uniform1f(this.at.tone, 1);
+        gl.uniform1f(this.at.tone, 1); this.pose(null);
         if (this.rings.n) draw(2, this.rings, this.base);
         each((s, m) => draw(2, s.glass, m));
         gl.blendFunc(gl.ONE, gl.ONE);                          // los anillos del fondo suman luz
         models.forEach((m, i) => {
-          const { drift, view } = this.scenes[i], go = view.opts.effects ? (view.time / 2600) % 1 : 0;
+          const { drift, view, flex } = this.scenes[i], go = view.opts.effects ? (view.time / 2600) % 1 : 0;
+          this.pose(flex);
           if (drift.n) for (let q = 0; q < 4; q++) { const d = (q + (view.inverted ? 1 - go : go)) / 4; gl.uniform1f(this.at.tone, 0.75 * (1 - d) * Math.min(1, d * 5)); draw(2, drift, mul(m, roll(-LONG * d, 0))); }
         });
-        gl.uniform1f(this.at.tone, 1);
+        gl.uniform1f(this.at.tone, 1); this.pose(null);
         gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA);          // los lienzos llevan el color ya multiplicado
         for (const [panel, m] of list) { gl.bindTexture(gl.TEXTURE_2D, panel.tex); draw(3, panel.mesh, m); }
         if (this.beam.n) { gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA); draw(2, this.beam, WORLD); }
@@ -630,6 +677,9 @@
       gl.depthMask(true);
       gl.bindVertexArray(null);
     }
+
+    // Le dice al sombreador cómo se mueve ahora la forma de un tablero.
+    pose(f) { const { gl, at } = this; gl.uniform4f(at.flex, f?.kind ?? 0, f?.flow ?? 0, f?.cols ?? 0, f?.wind ?? 0); gl.uniform4f(at.bend, ...BEND, ...(f?.to ?? BEND)); }
 
     // Los anillos tenues del fondo de la página, con la forma del tubo: lejos, detrás de todo y quietos.
     around(view) {
@@ -665,7 +715,7 @@
       const why = [...seat.msg.querySelectorAll(':scope > span')].map(e => e.textContent).filter(Boolean);
       if (!mine) return [title];
       if (!host.over) return [title, ...why];
-      return [title, host.asked, ...(host.canRewind() ? [T.t('vrRewind')] : []), T.t('vrMenu'), T.t('vrLeave')];
+      return [title, ...(host.placed ? [host.placed] : []), host.asked, ...(host.canRewind() ? [T.t('vrRewind')] : []), T.t('vrMenu'), T.t('vrLeave')];
     }
 
     // El menú que se usa con las gafas puestas: en pausa, o al terminar si se pide. Las filas las pone main.js.
@@ -674,7 +724,7 @@
       if (!on) { if (this.showing) { this.showing = false; host.shut(); } if (!host.over) this.open = false; return null; }
       if (!this.showing) { this.showing = true; this.page = null; }
       const menu = host.menu();
-      if (this.page !== menu.page) { this.page = menu.page; this.row = 0; this.aimed = null; }
+      if (this.page !== menu.page) { this.page = menu.page; this.row = menu.first ?? 0; this.aimed = null; }
       this.row = Math.min(this.row, menu.length - 1);
       this.arrange(menu);
       return menu;
@@ -703,7 +753,7 @@
     // Apuntar con un mando elige la fila. Si no se apunta al menú, manda el joystick.
     point(frame, menu) {
       const { beam } = this, m = this.board, { wide, high, w: across, h } = this.menu;
-      beam.clear();
+      beam.clear(); this.aims = {};
       let aim = -1;
       for (const source of this.session.inputSources) {
         const pose = source.targetRaySpace && source.targetRayMode === 'tracked-pointer' && frame.getPose(source.targetRaySpace, this.space);
@@ -717,7 +767,7 @@
         const p = (u, v) => o.map((_, i) => m[12 + i] + m[i] * (x + u) + m[4 + i] * (y + v) + m[8 + i] * 0.004), z = 0.006;
         beam.quad(p(-z, 0), p(0, z), p(z, 0), p(0, -z), [255, 255, 255], 0.98);
         const u = (x / wide + 0.5) * across, v = (0.5 - y / high) * h, at = this.plan.spots.findIndex(([a, b, c, e]) => u >= a && u < a + c && v >= b && v < b + e);
-        if (at >= 0) aim = at;
+        if (at >= 0) { aim = at; this.aims[source.handedness] = { row: at, dir: u >= 288 && u < 460 ? -1 : 1 }; }
       }
       beam.send();
       // Lo que se esté señalando al abrirlo no cuenta: un mando en reposo no debe elegir nada.
@@ -745,7 +795,7 @@
             if (two?.length === 2) { text(two[0], 28, y - 10, 270, 20); text(two[1], 28, y + 11, 270, 20); } else text(m.label, 28, y, 262, 27);
           } else text(m.label, 28, y, w - 90, 27, 800);
           if (m.more) { g.textAlign = 'center'; text('›', 612, y - 2, 30, 36, 800); }
-          if (!m.turn) return;
+          if (m.value === undefined) return;
           g.textAlign = 'center';
           g.font = '800 21px Saira, sans-serif';
           if (g.measureText(m.value).width <= 268) text(m.value, 460, y, 268, 27, 800);
@@ -754,7 +804,7 @@
             while (first.join(' ').length < m.value.length / 2 - 2) first.push(words.shift());
             text(first.join(' '), 460, y - 10, 268, 20, 800); text(words.join(' '), 460, y + 11, 268, 20, 800);
           }
-          if (on) { text('‹', 312, y - 2, 30, 36, 800); text('›', 612, y - 2, 30, 36, 800); }
+          if (on && m.turn) { text('‹', 312, y - 2, 30, 36, 800); text('›', 612, y - 2, 30, 36, 800); }
         });
         g.globalAlpha = 0.8; g.textAlign = 'center'; text(T.t('vrMenuHelp'), w / 2, h - 26, w - 40, 22); g.globalAlpha = 1;
       });
@@ -786,10 +836,10 @@
         const wide = Math.abs(x) >= Math.abs(y), far = a => (was[a] ? 0.4 : 0.6);
         const now = { left: wide && x < -far('left'), right: wide && x > far('right'), down: !wide && y > far('down'), up: !wide && y < -far('up'), drop: on(0), pause: on(1), centre: on(3), rotateC: on(4), rotateCC: on(5) };
         this.held.set(id, now);
-        for (const a in now) if (now[a] !== !!was[a]) this.button(a, now[a], id === 'left' && host.pair);
+        for (const a in now) if (now[a] !== !!was[a]) this.button(a, now[a], id === 'left' && host.pair, id);
       }
     }
-    button(a, down, other) {
+    button(a, down, other, id) {
       const { host } = this, { match } = host;
       if (a === 'centre') { if (down) this.base = null; return; }
       if (host.rewinding) {
@@ -806,7 +856,8 @@
         if (a === 'up' || a === 'down') this.walk(0, a === 'up' ? -1 : 1);
         else if (dir) row.cell ? this.walk(dir, 0) : row.turn?.(dir);
         else if (a === 'drop' || a === 'rotateC') {
-          if (row.turn) row.turn(1);
+          // Al señalar la flecha izquierda, o esa mitad del valor, se va hacia atrás.
+          if (row.turn) row.turn(this.aims?.[id]?.row === this.row ? this.aims[id].dir : 1);
           else if (row.id === 'exit') this.session.end();
           else { if (row.close) shut(); row.act(); }
         } else if (a === 'pause') { if (host.ended) return; if (match.paused) host.pause(false); shut(); }
