@@ -20,7 +20,7 @@ Tubularix nació en 2008 como un juego de escritorio hecho en C++ y Qt. Esta es 
 
 <table>
   <tr>
-    <td width="50%"><img src="docs/img/escher-neon.webp" alt="Tubo cuadrado que se retuerce sin fin hacia una copia de sí mismo, en colores neón"><br><b>Infinito, a lo Escher.</b> En el fondo del tubo hay otro tubo, con tu propia partida dentro.</td>
+    <td width="50%"><img src="docs/img/escher-neon.webp" alt="Tubo cuadrado que se retuerce sin fin hacia una copia de sí mismo, en colores neón"><br><b>Infinito, a lo Escher.</b> En el fondo del tubo hay otro tubo, con tu propia partida dentro. También en redondo, en caracola y en una metamorfosis de círculo a cuadrado y a flor.</td>
     <td width="50%"><img src="docs/img/flower.webp" alt="Tubo con forma de flor de seis pétalos y bloques con gradiente"><br><b>Flor.</b> Seis pétalos, aquí con los bloques en gradiente.</td>
   </tr>
   <tr>

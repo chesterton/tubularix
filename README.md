@@ -20,7 +20,7 @@ Tubularix was born in 2008 as a desktop game written in C++ and Qt. This is the 
 
 <table>
   <tr>
-    <td width="50%"><img src="docs/img/escher-neon.webp" alt="Square tube twisting endlessly into a copy of itself, in neon colours"><br><b>Infinite, Escher style.</b> At the bottom of the tube there is another tube, with your own game inside.</td>
+    <td width="50%"><img src="docs/img/escher-neon.webp" alt="Square tube twisting endlessly into a copy of itself, in neon colours"><br><b>Infinite, Escher style.</b> At the bottom of the tube there is another tube, with your own game inside. It also comes round, as an endless seashell, and morphing from circle to square to flower.</td>
     <td width="50%"><img src="docs/img/flower.webp" alt="Tube shaped like a six-petal flower, with gradient blocks"><br><b>Flower.</b> Six petals, here with gradient blocks.</td>
   </tr>
   <tr>

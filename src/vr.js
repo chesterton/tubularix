@@ -220,16 +220,16 @@
       // Lo que solo depende de la fila o de la columna se calcula una vez: al hacer líneas se rehacen miles de puntos por fotograma.
       let row = this.known.get(k), col = this.sides.get(c);
       if (!row) {
-        const r = view.radius(k), z = this.depth(k), far = 1 - r / 397, bend = view.shape.bend ? (far * far * z) / MOUTH : 0, a = view.twisted(r) - Math.PI / 2;
+        const r = view.radius(k), z = this.depth(k), bend = (view.curve(r) * z) / MOUTH, a = view.twisted(r) - Math.PI / 2;
         if (this.known.size > 3000) this.known.clear();
-        this.known.set(k, (row = [z, Math.cos(a), Math.sin(a), bend * 0.19, bend * 0.11]));
+        this.known.set(k, (row = [z, Math.cos(a), Math.sin(a), bend * 0.19, bend * 0.11, r]));
       }
       if (!col) {
         const wide = !view.opts.round && view.shape.f === T.SHAPES.round.f ? 1 / Math.cos(Math.PI / cols) : 1, a = ((c - 0.5) / cols) * TAU;
         if (this.sides.size > 3000) this.sides.clear();
         this.sides.set(c, (col = [RADIUS * view.wall(c) * wide, Math.cos(a), Math.sin(a)]));
       }
-      const q = col[0] - h;
+      const q = (view.shape.morph ? RADIUS * view.wall(c, row[5]) : col[0]) - h;
       return [(col[1] * row[1] - col[2] * row[2]) * q + row[3], -(col[2] * row[1] + col[1] * row[2]) * q - row[4], -row[0]];
     }
 
@@ -299,7 +299,13 @@
         const back = ([x, y, z], far) => [x, y, z - far], mouth = this.depth(near);
         this.range = [mouth, this.depth(end)];
         // Infinito: el tubo se repite detrás de sí mismo, girado lo mismo que su último anillo.
-        if (core) this.copies = COPIES.map((tone, i) => ({ tone, last: i === COPIES.length - 1, model: roll(-(this.range[1] - mouth) * i, -view.shape.twist * i) }));
+        // Si el tubo es curvo, cada copia empieza donde acaba el centro de la anterior.
+        if (core) {
+          const next = roll(-(this.range[1] - mouth), -view.shape.twist);
+          let model = roll(0, 0);
+          next[12] = hub[0]; next[13] = hub[1];
+          this.copies = COPIES.map((tone, i) => { if (i) model = mul(model, next); return { tone, last: i === COPIES.length - 1, model }; });
+        }
         const wallColor = mix(empty, black, 0.78);
         for (let i = 0; i < N; i++) {
           const a = i * m, b = a + m;

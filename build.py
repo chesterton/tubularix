@@ -1,6 +1,6 @@
 """Junta src/ en un único tubularix.html que se abre con doble clic, sin servidor."""
 import base64, hashlib, json, pathlib
-RELEASE = '1.5.1'
+RELEASE = '1.6'
 root = pathlib.Path(__file__).parent
 src = root / 'src'
 read = lambda n: (src / n).read_text(encoding='utf8')

@@ -581,6 +581,15 @@
     if (e.isTrusted) usePad(false);
     T.sound.unlock();
     if (capture?.key) { e.preventDefault(); if (e.code !== 'Escape') capture.key(e.code); else openOptions(); return; }
+    // Intro en la pantalla de inicio: a jugar, a pantalla completa. En los demás botones hace lo que diga el botón.
+    if (e.key === 'Enter' && !e.ctrlKey && !e.metaKey && !e.altKey && opened() === $('#home') && !e.target.closest('select, a, button:not(#play, #continue)')) {
+      e.preventDefault();
+      if (e.repeat) return;
+      e.target.blur?.();                       // guarda el número que se esté escribiendo
+      if (!document.fullscreenElement) fullscreen();
+      ($('#continue') ?? $('#play')).click();
+      return;
+    }
     if (opened() || e.ctrlKey || e.metaKey || e.altKey) return;
     if (rewind) { rewindKey(e); return; }
     const { keys } = cfg.input, own = keyOwner(e.code);
@@ -750,6 +759,7 @@
     });
   }
 
+  $('#home').addEventListener('dblclick', e => { if (!e.target.closest('button, a, input, select, label')) { getSelection()?.removeAllRanges(); fullscreen(); } });
   function fullscreen() {
     if (document.fullscreenElement) document.exitFullscreen();
     else document.documentElement.requestFullscreen?.().catch(() => {});

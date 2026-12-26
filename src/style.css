@@ -61,7 +61,7 @@ fieldset { border: 0; padding: 0; margin: 0 0 14px; }
 legend { padding: 0; font-weight: 700; margin-bottom: 6px; }
 
 .pick { display: grid; grid-template-columns: repeat(auto-fit, minmax(110px, 1fr)); gap: 6px; }
-.pick label { position: relative; display: grid; place-items: center; min-height: 44px; padding: 6px 8px; border-radius: 10px; text-align: center; line-height: 1.15; cursor: pointer;
+.pick label { position: relative; display: grid; place-items: center; min-height: 44px; padding: 6px 4px; border-radius: 10px; text-align: center; line-height: 1.15; cursor: pointer;
   background: color-mix(in srgb, var(--ink) 9%, transparent); }
 .pick input { position: absolute; opacity: 0; inset: 0; margin: 0; cursor: pointer; }
 .pick label:has(:checked) { background: var(--hot); color: #1c0f05; font-weight: 700; }
