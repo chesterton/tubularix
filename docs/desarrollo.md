@@ -35,7 +35,7 @@ El número de versión es `RELEASE`, en `build.py`.
 - `movie.js`, `coop.js` (sin navegador): repeticiones y cooperativo. `replays.js`, `coopui.js`, `coopmore.js`, `touch.js`: lo mismo en pantalla, con mandos y en el móvil.
 - `fps.js`: límite de fotogramas y dibujo reutilizado. `cost.js`: CPU que gasta el navegador. `vpn.js`: aviso cuando la conexión directa no se abre.
 - `langs.js`: idiomas completos y textos que caben. `deck.js`: todo con el mando a 1280x800. `web.js`: versión instalable, sin conexión y con aviso de versión nueva.
-- `stereo.js same|use|looks`: 3D en pantalla. `vr.js`: visor simulado (`npm i iwer`). `pico.js`: menús en Chromium 105, el motor del navegador de PICO, que no tiene `color-mix()` (lo suple `oldColors()` en `main.js`). `upgrade.js`: de la 1.0 publicada a la nueva, y online entre versiones.
+- `stereo.js same|use|looks`: 3D en pantalla. `vr.js`: visor simulado (`npm i iwer`). `pico.js`: menús en Chromium 105, el motor del navegador de PICO, que no tiene `color-mix()` (lo suple `oldColors()` en `main.js`). `upgrade.js`: de la 1.0 publicada a la nueva, y online entre versiones. `shimmer.js`: parpadeo del centro del tubo con el visor a 1440 x 1584 (`granos` son los píxeles sueltos).
 - `mkref.py <carpeta src del original>` extrae la lógica del C++ original; se compila con `g++ -O1 -w -o ref ref.cpp`.
   `node compare.js 0 150` juega partidas al azar en ambos motores y exige el mismo resultado paso a paso.
 - `two.js`, `columns.js`, `pad.js`, `ui.js`, `phone.js`: pruebas en Chromium con Playwright (las rutas de `lib.js` son las del equipo donde se hicieron).

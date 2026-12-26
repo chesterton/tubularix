@@ -324,8 +324,9 @@
     vrNormal: ['Normal', 'Normal', 'Normal', 'Normální'],
     vrHigh: ['Alta', 'High', 'Alta', 'Vysoká'],
     vrMax: ['Máxima', 'Maximum', 'Máxima', 'Maximální'],
-    vrSharpHelp: ['Si notas tirones al mover la cabeza, bájala. Se aplica al entrar en realidad virtual.', 'If you notice stutter when moving your head, lower it. It applies when you enter virtual reality.', 'Se notas tiróns ao mover a cabeza, báixaa. Aplícase ao entrar en realidade virtual.', 'Pokud se obraz při pohybu hlavy trhá, snižte ji. Projeví se při vstupu do virtuální reality.'],
+    vrSharpHelp: ['Si notas tirones al mover la cabeza, bájala. Se aplica al entrar en realidad virtual. Hay visores que fijan ellos la resolución, como las Pico 4: ahí “Alta” no cambia nada y “Máxima” solo suaviza los bordes.', 'If you notice stutter when moving your head, lower it. It applies when you enter virtual reality. Some headsets set the resolution themselves, such as the Pico 4: there “High” changes nothing and “Maximum” only smooths the edges.', 'Se notas tiróns ao mover a cabeza, báixaa. Aplícase ao entrar en realidade virtual. Hai visores que fixan eles a resolución, como as Pico 4: aí “Alta” non cambia nada e “Máxima” só suaviza os bordos.', 'Pokud se obraz při pohybu hlavy trhá, snižte ji. Projeví se při vstupu do virtuální reality. Některé brýle si rozlišení určují samy, třeba Pico 4: tam „Vysoká“ nic nezmění a „Maximální“ jen vyhladí hrany.'],
     vrLast: ['La última vez: {0} × {1} píxeles por ojo.', 'Last time: {0} × {1} pixels per eye.', 'A última vez: {0} × {1} píxeles por ollo.', 'Naposledy: {0} × {1} pixelů na oko.'],
+    vrFrom: ['Suavizada a partir de {0} × {1}.', 'Smoothed from {0} × {1}.', 'Suavizada a partir de {0} × {1}.', 'Vyhlazeno z {0} × {1}.'],
   };
   T.LANGS = { es: 'Español', en: 'English', gl: 'Galego', cs: 'Čeština' };
   T.addLangs = (names, more) => { L.push(...Object.keys(names)); Object.assign(T.LANGS, names); for (const k in more) S[k].push(...more[k]); };

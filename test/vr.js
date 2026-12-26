@@ -44,5 +44,15 @@ const { chromium } = require('/opt/node-tools/node_modules/playwright');
   await press('squeeze'); await press('b-button'); await p.waitForTimeout(400); a = await st(); ok('B sale', !a.on);
   await p.waitForTimeout(300); await shot('v10');
   for (const [sharp, want] of [['high', 1.5], ['max', 1.875], ['normal', 1]]) { await p.evaluate(s => { document.querySelectorAll('dialog[open]').forEach(d => d.close()); Tubularix.debug.cfg.vr.sharp = s; return Tubularix.debug.vr.enter(); }, sharp); await p.waitForTimeout(300); const got = await p.evaluate(() => asked.at(-1)); ok(`nitidez ${sharp}`, got === want, got); await p.evaluate(() => Tubularix.debug.vr.session.end()); await p.waitForTimeout(200); }
+  // Con el visor fijo en pocos píxeles, la máxima dibuja más grande y reduce; si va lenta, renuncia.
+  { const r = await p.evaluate(async () => {
+    const V = Tubularix.debug.vr, wait = ms => new Promise(r => setTimeout(r, ms)), out = {}, real = XRWebGLLayer.prototype.getViewport;
+    XRWebGLLayer.prototype.getViewport = function (e) { const v = real.call(this, e); return v.width ? { x: v.x, y: v.y, width: Math.min(v.width, 400), height: Math.min(v.height, 440) } : v; };
+    Tubularix.debug.cfg.vr.sharp = 'max'; await V.enter();
+    for (let i = 0; i < 60 && !V.from; i++) await wait(20);
+    out.from = V.from; out.size = V.size; out.error = V.gl.getError();
+    V.pace = { at: performance.now(), n: 149, sum: 149 * 50 }; await wait(400); out.slow = V.slow; out.after = V.from;
+    await V.session.end(); XRWebGLLayer.prototype.getViewport = real; return out;
+  }); ok('máxima: dibuja más grande', r.from?.[0] === 600 && r.size[0] === 400 && !r.error, JSON.stringify(r)); ok('máxima: renuncia si va lenta', r.slow && !r.after); }
   console.log([...new Set(errs)].join('\n') || 'sin errores'); await b.close();
 })();

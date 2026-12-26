@@ -1,6 +1,6 @@
-# Tubularix 1.2: instalarlo y jugar en 3D, en realidad virtual y en la Steam Deck
+# Tubularix 1.3: instalarlo y jugar en 3D, en realidad virtual y en la Steam Deck
 
-Novedades de la 1.2: más resolución en realidad virtual y menús bien pintados en el navegador de PICO. En Ayuda > Acerca de figuran la versión original en Qt y la actual en JavaScript. Las reglas no cambian: la 1.0, la 1.1 y la 1.2 pueden jugar juntas online.
+Novedades de la 1.3: en realidad virtual, el centro del tubo ya no parpadea y la nitidez "Máxima" suaviza los bordes en las gafas que no dejan subir la resolución. Las reglas no cambian: de la 1.0 a la 1.3, todas pueden jugar juntas online.
 
 Se juega en <https://tubularix.sourceforge.net/tubularixJS/tubularix.html>.
 
@@ -33,7 +33,7 @@ No hay que instalar nada ni usar el ordenador.
 
 Para cambiar de modo, colores o forma del tubo, sal de la realidad virtual, cámbialo y vuelve a entrar. La distancia del tubo está en Opciones > 3D.
 
-**Nitidez:** en Opciones > 3D > Nitidez en realidad virtual. "Alta" (la de fábrica) pide un píxel por cada píxel real de las gafas; "Máxima", un 25 % más por lado. Si notas tirones, bájala. Se aplica al volver a entrar, y ahí mismo se ve a qué resolución fue la última vez.
+**Nitidez:** en Opciones > 3D > Nitidez en realidad virtual. Las Pico 4 fijan ellas la resolución (1440 × 1584 píxeles por ojo), así que ahí "Normal" y "Alta" se ven igual. "Máxima" dibuja la imagen más grande, a 2160 × 2376, y la reduce: no da más resolución, pero los bordes quedan más limpios. Si las gafas no dan abasto, el juego deja de hacerlo solo, a los pocos segundos. Se aplica al volver a entrar.
 
 **Si no entra:** mira qué dice Opciones > 3D > Realidad virtual, cierra las demás ventanas del navegador, recarga la página y actualiza el navegador y el sistema de las gafas. También funciona con el navegador Wolvic, de la tienda de PICO.
 

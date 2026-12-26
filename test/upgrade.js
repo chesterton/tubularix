@@ -15,7 +15,7 @@ srv.listen(9141, '127.0.0.1', async () => {
     await p.click('#home [data-do=online]'); await p.waitForSelector('#online #update', { timeout: 5000 }).catch(() => {}); ok('quien tiene la 1.0 abierta recibe el aviso', await p.isVisible('#online #update'));
     await p.click('#online #update'); await wait(1500); await p.waitForSelector('#play');
     const s = await p.evaluate(() => [!!Tubularix.VR, Tubularix.debug.cfg.video.shape, Tubularix.debug.scores['tetris.0'][0].score, Tubularix.debug.cfg.stereo.depth, Tubularix.debug.cfg.vr.distance]); ok('pasa a la nueva con sus ajustes y récords', s.join() === 'true,flower,777,40,110', s.join());
-    await wait(1000); ok('queda una sola copia guardada', (await p.evaluate(() => caches.keys())).length === 1); await c.setOffline(true); srv.closeAllConnections(); await p.reload(); await wait(400); ok('y sin conexión abre la nueva', await p.evaluate(() => !!Tubularix.VR)); await c.setOffline(false);
+    let copies = 0; for (let i = 0; i < 20 && copies !== 1; i++) { await wait(250); copies = (await p.evaluate(() => caches.keys())).length; } ok('queda una sola copia guardada', copies === 1); await c.setOffline(true); srv.closeAllConnections(); await p.reload(); await wait(400); ok('y sin conexión abre la nueva', await p.evaluate(() => !!Tubularix.VR)); await c.setOffline(false);
     await p.click('#home [data-do=help]'); ok('Ayuda dice la versión', /Versión \d\.\d/.test(await p.textContent('#help')));
     // Online entre versiones
     const net = `addEventListener('DOMContentLoaded', () => { Tubularix.netOptions = { host: '127.0.0.1', port: 9124, path: '/', secure: false, config: { iceServers: [] } }; });`;

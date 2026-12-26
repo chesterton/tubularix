@@ -5,6 +5,7 @@
 (() => {
   const T = Tubularix, TAU = Math.PI * 2, { rgb, mix, degrade } = T.colors;
   const MOUTH = 0.95, RADIUS = 0.62, DEEP = 0.2, HIGH = 0.055, FLOATS = 12, FINE = 2;      // FINE: píxeles de los rótulos por cada uno de sus medidas
+  const GLOW = [0.35, 0.6, 0.8, 0.6, 0.35, 0.15], BAND = 0.006;      // aro del fondo
   const clamp = (v, a, b) => Math.min(b, Math.max(a, v)), ease = t => 1 - (1 - t) ** 3;
 
   /* ---------- Matrices, por columnas ---------- */
@@ -22,8 +23,61 @@
       if (mode == 3) { o = texture(tex, g); return; }
       o = c;
       if (mode == 0) { vec2 w = fwidth(g), d = abs(fract(g - .5) - .5), a = 1. - smoothstep(w * .5, w * 1.5, d - .006); o.rgb = mix(o.rgb, line.rgb, line.a * max(a.x, a.y) * clamp(1.4 - 2.5 * max(w.x, w.y), 0., 1.)); }
-      if (mode == 1) { vec3 l = normalize(-p + vec3(0., .5, 0.)), m = normalize(n); float k = max(dot(m, l), 0.), s = pow(max(dot(reflect(-l, m), normalize(-p)), 0.), 24.); o.rgb = o.rgb * (.62 + .5 * k) + s * .16; }
+      if (mode == 1) { vec3 l = normalize(-p + vec3(0., .5, 0.)), m = normalize(n); float k = max(dot(m, l), 0.), s = pow(max(dot(reflect(-l, m), normalize(-p)), 0.), 24.); o.rgb = o.rgb * (.62 + .5 * k) + s * .16 * (1. - smoothstep(1.2, 2.6, length(p))); }        // el brillo se apaga al fondo, donde no cabe en un píxel
     }`;
+
+  // Reducir una imagen grande a la del visor: cuatro lecturas repartidas por cada píxel.
+  const COVER = `#version 300 es
+    out vec2 g; void main() { g = vec2(gl_VertexID == 1 ? 2. : 0., gl_VertexID == 2 ? 2. : 0.); gl_Position = vec4(g * 2. - 1., 0., 1.); }`;
+  const SHRINK = `#version 300 es
+    precision highp float; in vec2 g; uniform sampler2D tex; out vec4 o;
+    void main() { vec2 x = dFdx(g) * .25, y = dFdy(g) * .25; o = vec4((texture(tex, g + x + y) + texture(tex, g + x - y) + texture(tex, g - x + y) + texture(tex, g - x - y)).rgb * .25, 1.); }`;
+  const FULL = 2160, SLOW = 1.3;      // píxeles de ancho que se buscan por ojo; cuánto se puede alargar un fotograma antes de renunciar
+
+  /* Hay navegadores de visor que no dejan pedir más píxeles (en las Pico 4, siempre 1440 x 1584). Con la nitidez máxima se dibuja
+     aparte, más grande, y se reduce al tamaño del visor: no da más resolución, pero sí bordes más limpios. */
+  class Big {
+    constructor(gl, w, h) {
+      this.gl = gl; this.w = w; this.h = h;
+      this.many = gl.createFramebuffer(); this.one = gl.createFramebuffer(); this.tex = gl.createTexture(); this.color = gl.createRenderbuffer(); this.depth = gl.createRenderbuffer();
+      const samples = Math.min(4, gl.getParameter(gl.MAX_SAMPLES)), store = (buffer, format, point) => { gl.bindRenderbuffer(gl.RENDERBUFFER, buffer); gl.renderbufferStorageMultisample(gl.RENDERBUFFER, samples, format, w, h); gl.framebufferRenderbuffer(gl.FRAMEBUFFER, point, gl.RENDERBUFFER, buffer); };
+      gl.bindFramebuffer(gl.FRAMEBUFFER, this.many);
+      store(this.color, gl.RGBA8, gl.COLOR_ATTACHMENT0); store(this.depth, gl.DEPTH_COMPONENT24, gl.DEPTH_ATTACHMENT);
+      this.ok = gl.checkFramebufferStatus(gl.FRAMEBUFFER) === gl.FRAMEBUFFER_COMPLETE;
+      gl.bindTexture(gl.TEXTURE_2D, this.tex); gl.texStorage2D(gl.TEXTURE_2D, 1, gl.RGBA8, w, h);
+      for (const [k, v] of [[gl.TEXTURE_MIN_FILTER, gl.LINEAR], [gl.TEXTURE_MAG_FILTER, gl.LINEAR], [gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE], [gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE]]) gl.texParameteri(gl.TEXTURE_2D, k, v);
+      gl.bindFramebuffer(gl.FRAMEBUFFER, this.one);
+      gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, this.tex, 0);
+      this.ok &&= gl.checkFramebufferStatus(gl.FRAMEBUFFER) === gl.FRAMEBUFFER_COMPLETE;
+      this.program = build(gl, COVER, SHRINK); this.vao = gl.createVertexArray();
+    }
+    // Pasa lo dibujado al rectángulo `v` del visor.
+    shrink(target, v) {
+      const { gl, w, h } = this;
+      gl.bindFramebuffer(gl.READ_FRAMEBUFFER, this.many); gl.bindFramebuffer(gl.DRAW_FRAMEBUFFER, this.one);
+      gl.blitFramebuffer(0, 0, w, h, 0, 0, w, h, gl.COLOR_BUFFER_BIT, gl.NEAREST);
+      gl.invalidateFramebuffer(gl.READ_FRAMEBUFFER, [gl.COLOR_ATTACHMENT0, gl.DEPTH_ATTACHMENT]);
+      gl.bindFramebuffer(gl.FRAMEBUFFER, target);
+      gl.viewport(v.x, v.y, v.width, v.height);
+      gl.disable(gl.BLEND); gl.disable(gl.DEPTH_TEST);
+      gl.useProgram(this.program); gl.bindTexture(gl.TEXTURE_2D, this.tex); gl.bindVertexArray(this.vao);
+      gl.drawArrays(gl.TRIANGLES, 0, 3);
+      gl.enable(gl.DEPTH_TEST);
+    }
+    drop() { const { gl } = this; for (const f of [this.many, this.one]) gl.deleteFramebuffer(f); for (const b of [this.color, this.depth]) gl.deleteRenderbuffer(b); gl.deleteTexture(this.tex); gl.deleteProgram(this.program); gl.deleteVertexArray(this.vao); }
+  }
+
+  function build(gl, vert, frag) {
+    const p = gl.createProgram();
+    for (const [type, text] of [[gl.VERTEX_SHADER, vert], [gl.FRAGMENT_SHADER, frag]]) {
+      const sh = gl.createShader(type);
+      gl.shaderSource(sh, text); gl.compileShader(sh);
+      if (!gl.getShaderParameter(sh, gl.COMPILE_STATUS)) throw new Error(gl.getShaderInfoLog(sh));
+      gl.attachShader(p, sh);
+    }
+    gl.linkProgram(p);
+    return p;
+  }
 
   class Mesh {
     constructor(gl) {
@@ -166,12 +220,13 @@
       }
       const rim = mix(empty, [255, 255, 255], 0.25);
       if (view.tube) {
-        const near = view.inverted ? rows : 0, end = view.inverted ? 0 : rows, N = 96, m = cols / N, middle = this.at(0, end, 0), other = this.at(cols / 2, end, 0), hub = middle.map((v, i) => (v + other[i]) / 2);
+        const near = view.inverted ? rows : 0, end = view.inverted ? 0 : rows, N = cols * n, m = 1 / n, middle = this.at(0, end, 0), other = this.at(cols / 2, end, 0), hub = middle.map((v, i) => (v + other[i]) / 2);
         for (let i = 0; i < N; i++) {
           const a = i * m, b = a + m;
           flat.quad(this.at(a, near, 0), this.at(b, near, 0), this.at(b, near, -0.03), this.at(a, near, -0.03), rim);       // aro de la boca
-          flat.quad(this.at(a, end, 0), this.at(b, end, 0), hub, hub, [0, 0, 0]);                                         // y el fondo, a oscuras
-          flat.quad(this.at(a, end, 0.02), this.at(b, end, 0.02), this.at(b, end, 0), this.at(a, end, 0), mix(empty, [255, 255, 255], 0.35));
+          // El fondo, a oscuras, con un aro suave por bandas. Nada se solapa: dos caras en el mismo plano parpadean. Los vértices coinciden con los de la pared.
+          GLOW.forEach((v, q) => flat.quad(this.at(a, end, BAND * q), this.at(b, end, BAND * q), this.at(b, end, BAND * (q + 1)), this.at(a, end, BAND * (q + 1)), mix([0, 0, 0], mix(empty, [255, 255, 255], 0.2), v)));
+          flat.quad(this.at(a, end, BAND * GLOW.length), this.at(b, end, BAND * GLOW.length), hub, hub, [0, 0, 0]);
         }
       } else {
         const box = (c0, c1, k0, k1) => { const p = [[c0, k0], [c1, k0], [c1, k1], [c0, k1]], f = p.map(q => this.at(...q, 0.08)), b = p.map(q => this.at(...q, 0)); flat.quad(...f, rim); for (let i = 0; i < 4; i++) flat.quad(f[i], f[(i + 1) % 4], b[(i + 1) % 4], b[i], mix(rim, [0, 0, 0], 0.35)); };
@@ -296,13 +351,14 @@
         session = await navigator.xr.requestSession('immersive-vr');
         this.setup();
         await this.gl.makeXRCompatible?.();
-        session.updateRenderState({ baseLayer: this.layer(session), depthNear: 0.05, depthFar: 60 });
+        session.updateRenderState({ baseLayer: this.layer(session), depthNear: 0.1, depthFar: 30 });
         this.space = await session.requestReferenceSpace('local');
       } catch (e) { console.warn('VR', e); this.failed = true; session?.end().catch(() => {}); return; }
       this.session = session;
       this.on = true;
       this.base = null;
       this.held = new Map();
+      this.slow = false; this.pace = { at: 0, n: 0, sum: 0 };
       session.addEventListener('end', () => { this.on = false; this.session = null; this.host.left(); });
       session.addEventListener('visibilitychange', () => { if (session.visibilityState !== 'visible') this.host.pause(true); });
       this.host.entered();
@@ -328,14 +384,8 @@
     setup() {
       if (this.gl && !this.gl.isContextLost()) return;
       const gl = (this.gl = document.createElement('canvas').getContext('webgl2', { xrCompatible: true, antialias: true, alpha: false }));
-      const p = (this.program = gl.createProgram());
-      for (const [type, text] of [[gl.VERTEX_SHADER, VERT], [gl.FRAGMENT_SHADER, FRAG]]) {
-        const sh = gl.createShader(type);
-        gl.shaderSource(sh, text); gl.compileShader(sh);
-        if (!gl.getShaderParameter(sh, gl.COMPILE_STATUS)) throw new Error(gl.getShaderInfoLog(sh));
-        gl.attachShader(p, sh);
-      }
-      gl.linkProgram(p);
+      const p = (this.program = build(gl, VERT, FRAG));
+      this.big = null;
       this.at = Object.fromEntries(['model', 'view', 'proj', 'mode', 'line'].map(n => [n, gl.getUniformLocation(p, n)]));
       this.scenes = [new Scene(gl), new Scene(gl)];
     }
@@ -371,17 +421,20 @@
       });
 
       const pal = seats[0].view.palette, sky = rgb(pal[8]).map(v => (v / 255) * 0.75), line = rgb(pal[9]).map(v => v / 255);
+      const clear = () => { gl.depthMask(true); gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT); };
       gl.bindFramebuffer(gl.FRAMEBUFFER, layer.framebuffer);
       gl.clearColor(...sky, 1);
-      gl.depthMask(true);
-      gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
+      clear();
       gl.enable(gl.DEPTH_TEST);
-      gl.useProgram(this.program);
-      gl.uniform4f(this.at.line, ...line, 0.9);
       for (const eye of pose.views) {
         const v = layer.getViewport(eye);
-        this.size = [v.width, v.height];
-        gl.viewport(v.x, v.y, v.width, v.height);
+        if (!v?.width) continue;
+        const big = this.larger(v, now);
+        this.size = [v.width, v.height]; this.from = big && [big.w, big.h];
+        gl.bindFramebuffer(gl.FRAMEBUFFER, big ? big.many : layer.framebuffer);
+        if (big) { gl.viewport(0, 0, big.w, big.h); clear(); } else gl.viewport(v.x, v.y, v.width, v.height);
+        gl.useProgram(this.program);
+        gl.uniform4f(this.at.line, ...line, 0.9);
         gl.uniformMatrix4fv(this.at.proj, false, eye.projectionMatrix);
         gl.uniformMatrix4fv(this.at.view, false, eye.transform.inverse.matrix);
         const draw = (mode, mesh, model) => { gl.uniform1i(this.at.mode, mode); gl.uniformMatrix4fv(this.at.model, false, model); mesh.draw(); };
@@ -392,9 +445,25 @@
         models.forEach((m, i) => draw(2, this.scenes[i].glass, m));
         gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA);          // los lienzos llevan el color ya multiplicado
         for (const [panel, m] of list) { gl.bindTexture(gl.TEXTURE_2D, panel.tex); draw(3, panel.mesh, m); }
+        big?.shrink(layer.framebuffer, v);
       }
       gl.depthMask(true);
       gl.bindVertexArray(null);
+    }
+
+    // El lienzo grande, si hace falta. Si con él no se llega a los fotogramas del visor, se deja de usar hasta la próxima vez.
+    larger(v, now) {
+      const { gl, pace } = this, zoom = Math.min(1.5, FULL / v.width);
+      if (this.host.cfg.vr.sharp !== 'max' || this.slow || zoom < 1.1) return null;
+      if (now !== pace.at) {
+        const ms = now - pace.at;
+        pace.at = now;
+        if (ms < 200) { pace.sum += ms; pace.n++; }      // las pausas largas no cuentan
+        if (pace.n >= 150) { this.slow = pace.sum / pace.n > (1000 / (this.session.frameRate || 72)) * SLOW; pace.n = pace.sum = 0; if (this.slow) return null; }
+      }
+      const w = Math.round(v.width * zoom), h = Math.round(v.height * zoom);
+      if (this.big?.w !== w || this.big?.h !== h) { this.big?.drop(); this.big = new Big(gl, w, h); }
+      return this.big.ok ? this.big : null;
     }
 
     // El aviso del tablero, con los botones de las gafas en vez de teclas.
