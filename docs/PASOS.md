@@ -1,6 +1,6 @@
-# Tubularix 1.7: instalarlo y jugar en 3D, en realidad virtual y en la Steam Deck
+# Tubularix 1.9.1: instalarlo y jugar en 3D, en realidad virtual y en la Steam Deck
 
-Novedades de la 1.7: en realidad virtual se pueden animar las formas y los récords se guardan en el momento, con tu nombre. El infinito redondo ya no se retuerce, y la caracola lo hace hacia un lado y hacia el otro. Las reglas no cambian: de la 1.0 a la 1.7, todas pueden jugar juntas online.
+Novedades de la 1.9.1: mejor imagen en realidad virtual. La nitidez de fábrica es la automática: empieza por la máxima y solo baja si las gafas no llegan a 36 imágenes por segundo. Las reglas no cambian: de la 1.0 a la 1.9.1, todas pueden jugar juntas online.
 
 Se juega en <https://tubularix.sourceforge.net/tubularixJS/tubularix.html>.
 
@@ -48,7 +48,16 @@ No hay que instalar nada ni usar el ordenador.
 
 Por comodidad, en realidad virtual no hay temblor, ni inclinación, ni giro del escenario, y las formas están quietas si no las animas.
 
-**Nitidez:** en Opciones > 3D > Nitidez en realidad virtual. Las Pico 4 fijan ellas la resolución (1440 × 1584 píxeles por ojo), así que ahí "Normal" y "Alta" se ven igual. "Máxima" dibuja la imagen más grande, a 2160 × 2376, y la reduce: no da más resolución, pero los bordes quedan más limpios. Si las gafas no dan abasto, el juego deja de hacerlo solo, a los pocos segundos. Se aplica al volver a entrar.
+**Nitidez:** en Opciones > 3D > Nitidez en realidad virtual. Se aplica al volver a entrar.
+
+- **Automática** (de fábrica): empieza por la máxima. Si no llega a 36 imágenes por segundo, baja a la alta y, si hace falta, a la normal. En los navegadores sin imagen alta, como Wolvic, pasa de la máxima a la normal.
+- **Máxima**: la mejor imagen. La dibuja más grande, en las Pico 4 a 2160 × 2376, y la reduce.
+- **Alta**: más nítida que la normal y cuesta menos que la máxima, si el navegador la ofrece. PICO Browser la ofrece. Wolvic no, y ahí se ve la normal.
+- **Normal**: la que da el navegador.
+
+La que se elige a mano se mantiene. Solo baja si el juego casi se para, con menos de 5 imágenes por segundo durante 5 segundos.
+
+En Opciones > 3D se ve cuál se ha usado de verdad la última vez con cada nitidez y a cuántas imágenes por segundo, hasta que se cierre la página.
 
 **Si no entra:** mira qué dice Opciones > 3D > Realidad virtual, cierra las demás ventanas del navegador, recarga la página y actualiza el navegador y el sistema de las gafas. También funciona con el navegador Wolvic, de la tienda de PICO.
 
