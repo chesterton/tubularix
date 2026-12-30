@@ -77,11 +77,11 @@
   const COVER = `#version 300 es
     out vec2 g; void main() { g = vec2(gl_VertexID == 1 ? 2. : 0., gl_VertexID == 2 ? 2. : 0.); gl_Position = vec4(g * 2. - 1., 0., 1.); }`;
   const SHRINK = `#version 300 es
-    precision highp float; in vec2 g; uniform sampler2D tex; out vec4 o;
-    void main() { vec2 x = dFdx(g) * .25, y = dFdy(g) * .25; o = vec4((texture(tex, g + x + y) + texture(tex, g + x - y) + texture(tex, g - x + y) + texture(tex, g - x - y)).rgb * .25, 1.); }`;
+    precision highp float; in vec2 g; uniform sampler2D tex; uniform int srgb; out vec4 o;
+    void main() { vec2 x = dFdx(g) * .25, y = dFdy(g) * .25; vec3 c = (texture(tex, g + x + y) + texture(tex, g + x - y) + texture(tex, g - x + y) + texture(tex, g - x - y)).rgb * .25; if (srgb == 1) c = mix(c / 12.92, pow((c + .055) / 1.055, vec3(2.4)), step(.04045, c)); o = vec4(c, 1.); }`;
   // Parte un texto en renglones que quepan.
   const wrap = (g, text, room) => String(text).split(' ').reduce((l, word) => { const t = l.length ? `${l.at(-1)} ${word}` : word; if (l.length && g.measureText(t).width <= room) l[l.length - 1] = t; else l.push(word); return l; }, []);
-  const FULL = 2160, SLOW = 1.3;      // píxeles de ancho que se buscan por ojo; cuánto se puede alargar un fotograma antes de renunciar
+  const FULL = 2160, ENOUGH = 35.5, STUCK = 5;      // píxeles de ancho que se buscan por ojo; fotogramas por segundo por debajo de los que se baja la nitidez, en automática y en las demás
 
   /* Hay navegadores de visor que no dejan pedir más píxeles (en las Pico 4, siempre 1440 x 1584). Con la nitidez máxima se dibuja
      aparte, más grande, y se reduce al tamaño del visor: no da más resolución, pero sí bordes más limpios. */
@@ -98,10 +98,10 @@
       gl.bindFramebuffer(gl.FRAMEBUFFER, this.one);
       gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, this.tex, 0);
       this.ok &&= gl.checkFramebufferStatus(gl.FRAMEBUFFER) === gl.FRAMEBUFFER_COMPLETE;
-      this.program = build(gl, COVER, SHRINK); this.vao = gl.createVertexArray();
+      this.program = build(gl, COVER, SHRINK); this.srgb = gl.getUniformLocation(this.program, 'srgb'); this.vao = gl.createVertexArray();
     }
     // Pasa lo dibujado al rectángulo `v` del visor.
-    shrink(target, v) {
+    shrink(target, v, srgb = false) {
       const { gl, w, h } = this;
       gl.bindFramebuffer(gl.READ_FRAMEBUFFER, this.many); gl.bindFramebuffer(gl.DRAW_FRAMEBUFFER, this.one);
       gl.blitFramebuffer(0, 0, w, h, 0, 0, w, h, gl.COLOR_BUFFER_BIT, gl.NEAREST);
@@ -109,12 +109,130 @@
       gl.bindFramebuffer(gl.FRAMEBUFFER, target);
       gl.viewport(v.x, v.y, v.width, v.height);
       gl.disable(gl.BLEND); gl.disable(gl.DEPTH_TEST);
-      gl.useProgram(this.program); gl.bindTexture(gl.TEXTURE_2D, this.tex); gl.bindVertexArray(this.vao);
+      gl.useProgram(this.program); gl.uniform1i(this.srgb, +srgb); gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D, this.tex); gl.bindVertexArray(this.vao);
       gl.drawArrays(gl.TRIANGLES, 0, 3);
       gl.enable(gl.DEPTH_TEST);
     }
     drop() { const { gl } = this; for (const f of [this.many, this.one]) gl.deleteFramebuffer(f); for (const b of [this.color, this.depth]) gl.deleteRenderbuffer(b); gl.deleteTexture(this.tex); gl.deleteProgram(this.program); gl.deleteVertexArray(this.vao); }
   }
+
+  /* La capa propia. Comprobado en unas Pico 4 con PICO Browser: solo vale la que hace el navegador por su cuenta, sin decirle nada
+     (sin profundidad o en lista, se cierra), y con el permiso «layers» pedido la capa normal no funciona. Los dos ojos suelen compartir
+     textura, uno al lado del otro. Se dibujan aparte, con bordes suaves y ya en su sitio, y se copian juntos: al copiar con bordes
+     suaves, GL exige que origen y destino sean el mismo rectángulo. */
+  const PASTE = `#version 300 es
+    precision highp float; in vec2 g; uniform sampler2D tex; uniform int srgb; out vec4 o;
+    void main() { vec3 c = texture(tex, g).rgb; if (srgb == 1) c = mix(c / 12.92, pow((c + .055) / 1.055, vec3(2.4)), step(.04045, c)); o = vec4(c, 1.); }`;
+  class Sharp {
+    constructor(gl, session) {
+      this.gl = gl; this.frames = this.fresh = 0; this.kind = null; this.flat = null; this.w = this.h = 0;
+      this.link = new XRWebGLBinding(session, gl); this.layer = this.link.createProjectionLayer({});
+      session.updateRenderState({ layers: [this.layer] }); session.updateRenderState({ depthNear: 0.1, depthFar: 30 });
+      this.many = gl.createFramebuffer(); this.mid = gl.createFramebuffer(); this.out = gl.createFramebuffer(); this.color = gl.createRenderbuffer(); this.depth = gl.createRenderbuffer();
+      this.samples = Math.min(2, gl.getParameter(gl.MAX_SAMPLES));        // con 4 no siempre llega a tiempo
+    }
+    check(what) { const e = this.fresh < 3 ? this.gl.getError() : 0; if (e) throw new Error(`${what}, error gráfico ${e}`); }
+    drain() { for (let i = 0; i < 20 && this.gl.getError(); i++); }
+    // `clear` prepara el lienzo; `show` dibuja un ojo; `larger` da el lienzo grande, si toca. Devuelve el tamaño de cada ojo y el del grande.
+    draw(views, clear, show, larger) {
+      const { gl, link, layer } = this, groups = [];
+      let w = 0, h = 0;
+      if (this.fresh < 3) this.drain();
+      for (const eye of views) {
+        const sub = link.getViewSubImage(layer, eye), v = sub.viewport, tex = sub.colorTexture, at = sub.imageIndex ?? 0;
+        w = Math.max(w, v.x + v.width); h = Math.max(h, v.y + v.height);
+        let group = groups.find(g => g.tex === tex && g.at === at);
+        if (!group) groups.push((group = { tex, at, eyes: [] }));
+        group.eyes.push([eye, v]);
+      }
+      const [, first] = groups[0].eyes[0], big = larger(first);
+      if (!big && (this.w !== w || this.h !== h)) this.reserve(w, h);
+      for (const { tex, at, eyes } of groups) {
+        if (big) {
+          for (const [eye, v] of eyes) {
+            gl.bindFramebuffer(gl.FRAMEBUFFER, big.many); gl.viewport(0, 0, big.w, big.h); clear(); show(eye);
+            this.attach(tex, at); big.shrink(this.out, v, this.kind.srgb);
+          }
+          this.check('al reducir');
+          continue;
+        }
+        gl.bindFramebuffer(gl.FRAMEBUFFER, this.many);
+        clear();
+        for (const [eye, v] of eyes) { gl.viewport(v.x, v.y, v.width, v.height); show(eye); }
+        this.check('al dibujar');
+        this.paste(tex, at);
+      }
+      gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+      this.frames++; this.fresh++;
+      return [[first.width, first.height], big && [big.w, big.h]];
+    }
+    reserve(w, h) {
+      const { gl } = this, store = (buffer, format, point) => { gl.bindRenderbuffer(gl.RENDERBUFFER, buffer); gl.renderbufferStorageMultisample(gl.RENDERBUFFER, this.samples, format, w, h); gl.framebufferRenderbuffer(gl.FRAMEBUFFER, point, gl.RENDERBUFFER, buffer); };
+      this.w = w; this.h = h;
+      gl.deleteTexture(this.flat); this.flat = null;
+      gl.bindFramebuffer(gl.FRAMEBUFFER, this.many);
+      store(this.color, gl.RGBA8, gl.COLOR_ATTACHMENT0); store(this.depth, gl.DEPTH_COMPONENT24, gl.DEPTH_ATTACHMENT);
+      this.check('al reservar');
+    }
+    // Pone la textura del visor como destino. La primera vez averigua de qué clase es.
+    attach(tex, at) {
+      const { gl } = this;
+      gl.bindFramebuffer(gl.FRAMEBUFFER, this.out);
+      const simple = () => gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, tex, 0), listed = () => gl.framebufferTextureLayer(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, tex, 0, at);
+      if (this.kind) this.kind.list ? listed() : simple();
+      else {
+        const fits = fn => { fn(); return !gl.getError() && gl.checkFramebufferStatus(gl.FRAMEBUFFER) === gl.FRAMEBUFFER_COMPLETE; }, list = !fits(simple);
+        if (list && !fits(listed)) throw new Error('la textura del visor no se deja pintar');
+        const srgb = gl.getFramebufferAttachmentParameter(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.FRAMEBUFFER_ATTACHMENT_COLOR_ENCODING) === gl.SRGB;
+        this.drain();
+        this.kind = { list, srgb, direct: !srgb };
+      }
+    }
+    // De lo dibujado a esa textura: copiando o, si no se deja, pintándola con un triángulo.
+    paste(tex, at) {
+      const { gl, w, h } = this;
+      this.attach(tex, at);
+      const copy = to => { gl.bindFramebuffer(gl.READ_FRAMEBUFFER, this.many); gl.bindFramebuffer(gl.DRAW_FRAMEBUFFER, to); gl.blitFramebuffer(0, 0, w, h, 0, 0, w, h, gl.COLOR_BUFFER_BIT, gl.NEAREST); };
+      if (this.kind.direct) { copy(this.out); if (this.fresh < 3 && gl.getError()) { this.drain(); this.kind.direct = false; } }
+      if (!this.kind.direct) {
+        gl.activeTexture(gl.TEXTURE0);
+        if (!this.flat) {
+          this.flat = gl.createTexture(); gl.bindTexture(gl.TEXTURE_2D, this.flat); gl.texStorage2D(gl.TEXTURE_2D, 1, gl.RGBA8, w, h);
+          for (const k of [gl.TEXTURE_MIN_FILTER, gl.TEXTURE_MAG_FILTER]) gl.texParameteri(gl.TEXTURE_2D, k, gl.NEAREST);
+          gl.bindFramebuffer(gl.FRAMEBUFFER, this.mid); gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, this.flat, 0);
+          this.program ??= build(gl, COVER, PASTE); this.vao ??= gl.createVertexArray();
+        }
+        copy(this.mid);
+        gl.bindFramebuffer(gl.FRAMEBUFFER, this.out); gl.viewport(0, 0, w, h);
+        gl.disable(gl.DEPTH_TEST); gl.disable(gl.BLEND);
+        gl.useProgram(this.program); gl.uniform1i(gl.getUniformLocation(this.program, 'srgb'), +this.kind.srgb);
+        gl.bindVertexArray(this.vao); gl.bindTexture(gl.TEXTURE_2D, this.flat); gl.drawArrays(gl.TRIANGLES, 0, 3); gl.bindVertexArray(null);
+      }
+      gl.bindFramebuffer(gl.READ_FRAMEBUFFER, this.many); gl.invalidateFramebuffer(gl.READ_FRAMEBUFFER, [gl.COLOR_ATTACHMENT0, gl.DEPTH_ATTACHMENT]);
+      this.check('al pasar la imagen');
+    }
+    // Lo más ligero: menos detalle en el borde de las lentes y bordes sin suavizar.
+    ease() {
+      const { layer } = this;
+      if (layer.fixedFoveation < 1) layer.fixedFoveation = 1;
+      this.samples = 0; this.w = 0;
+    }
+    drop() { const { gl } = this; for (const f of [this.many, this.mid, this.out]) gl.deleteFramebuffer(f); for (const b of [this.color, this.depth]) gl.deleteRenderbuffer(b); gl.deleteTexture(this.flat); }
+  }
+
+  // Intentos seguidos con la capa propia que no han llegado a buen fin. En IndexedDB, que asegura que queda escrito aunque el navegador se cierre.
+  const tries = {
+    async run(mode, fn) {
+      const work = new Promise((ok, no) => {
+        const ask = indexedDB.open('tubularix-vr', 1);
+        ask.onupgradeneeded = () => ask.result.createObjectStore('n'); ask.onerror = no;
+        ask.onsuccess = () => { const db = ask.result, tx = db.transaction('n', mode, { durability: 'strict' }), r = fn(tx.objectStore('n')); tx.oncomplete = () => { db.close(); ok(r.result); }; tx.onerror = tx.onabort = no; };
+      });
+      try { return await Promise.race([work, new Promise(ok => setTimeout(ok, 700))]); } catch { return undefined; }
+    },
+    async read() { return (await this.run('readonly', s => s.get('n'))) ?? 0; },
+    write(n) { return this.run('readwrite', s => s.put(n, 'n')); },
+  };
 
   function build(gl, vert, frag) {
     const p = gl.createProgram();
@@ -539,27 +657,60 @@
       }
     }
 
+    // ¿Deja el navegador hacer una capa propia (WebXR Layers)? En las Pico 4 se ve más nítida que la normal.
+    static get layers() { try { return 'createProjectionLayer' in XRWebGLBinding.prototype; } catch { return false; } }
+
+    /* Con la nitidez alta y con la automática se entra con la capa propia. Si falla, se prueba enseguida con la normal. Los intentos se apuntan en el disco
+       antes de empezar, porque hay visores en los que un fallo cierra el navegador entero: tras dos seguidos, se usa siempre la normal. */
     async enter() {
-      if (this.on) return;
-      this.failed = false;
-      let session;
+      if (this.on || this.busy) return;
+      this.busy = true; this.failed = false;
       try {
-        session = await navigator.xr.requestSession('immersive-vr');
-        this.setup();
-        await this.gl.makeXRCompatible?.();
-        session.updateRenderState({ baseLayer: this.layer(session), depthNear: 0.1, depthFar: 30 });
-        this.space = await session.requestReferenceSpace('local');
-      } catch (e) { console.warn('VR', e); this.failed = true; session?.end().catch(() => {}); return; }
-      this.session = session;
+        let own = ['high', 'auto'].includes(this.host.cfg.vr.sharp) && VR.layers && !this.burnt;
+        if (own) { this.tries = await tries.read(); own = this.tries < 2; }
+        if (own) {
+          await tries.write(this.tries + 1);
+          try { return await this.begin(true); } catch (e) {
+            if (e.name === 'NotAllowedError') { await tries.write(this.tries); throw e; }
+            console.warn('VR, capa propia', e); this.burnt = true;
+          }
+        }
+        await this.begin(false);
+      } catch (e) { console.warn('VR', e); this.failed = true; } finally { this.busy = false; }
+    }
+    // Vuelve a dar una oportunidad a la capa propia.
+    retry() { this.burnt = false; this.tries = 0; tries.write(0); }
+
+    async begin(own) {
+      const session = await navigator.xr.requestSession('immersive-vr', own ? { optionalFeatures: ['layers'] } : undefined);
+      // El cierre se escucha desde el principio: si llega a medio preparar, algunas esperas no terminarían nunca.
+      let quit, ended = false;
+      const closed = new Promise((_, no) => { quit = no; }), wait = p => Promise.race([p, closed, new Promise((_, no) => setTimeout(no, 8000, new Error('el visor no responde')))]);
+      closed.catch(() => {});
+      session.addEventListener('end', () => {
+        ended = true; quit(new Error('el visor cerró la sesión'));
+        if (this.session !== session) return;
+        if (this.sharp && this.sharp.frames < 72) this.burnt = this.failed = true;      // se cerró nada más empezar
+        this.tell(); this.sharp?.drop(); this.own = !!own; this.on = false; this.session = this.sharp = null; this.host.left();
+      });
+      try {
+        this.setup(); this.sharp = null;
+        await wait(this.gl.makeXRCompatible?.());
+        if (own) this.sharp = new Sharp(this.gl, session); else session.updateRenderState({ baseLayer: this.layer(session), depthNear: 0.1, depthFar: 30 });
+        this.space = await wait(session.requestReferenceSpace('local'));
+        if (own) try { if ([...(session.supportedFrameRates ?? [])].includes(72)) await wait(session.updateTargetFrameRate(72)); } catch { /* se queda con el suyo */ }
+        if (ended) await closed;
+      } catch (e) { this.sharp = null; if (!ended) await Promise.race([session.end().catch(() => {}), new Promise(ok => setTimeout(ok, 1000))]); throw e; }
+      this.session = session; this.size = this.from = null;
       this.on = true;
       this.base = null;
       this.held = new Map();
       this.row = 0; this.open = false; this.over = false; this.aimed = -1;
-      this.slow = false; this.pace = { at: 0, n: 0, sum: 0 };
-      session.addEventListener('end', () => { this.on = false; this.session = null; this.host.left(); });
-      session.addEventListener('visibilitychange', () => { if (session.visibilityState !== 'visible') this.host.pause(true); });
+      this.pace = { n: 0 }; this.stage = this.host.cfg.vr.sharp === 'auto' ? 'max' : this.host.cfg.vr.sharp;
+      session.addEventListener('visibilitychange', () => { this.pace.last = undefined; if (session.visibilityState !== 'visible') this.host.pause(true); });
+      this.meter = { at: 0, n: 0, sum: 0, good: 0, chosen: this.host.cfg.vr.sharp, drops: [], note: own || this.host.cfg.vr.sharp !== 'high' || VR.layers ? null : 'vrNoOwn' };
       this.host.entered();
-      const loop = (now, frame) => { if (!this.on) return; session.requestAnimationFrame(loop); this.frame(frame); };
+      const loop = (now, frame) => { if (!this.on || this.session !== session) return; session.requestAnimationFrame(loop); this.gauge(now); this.lag(now); this.frame(frame); };
       session.requestAnimationFrame(loop);
     }
 
@@ -632,18 +783,8 @@
       if (host.rewinding) { this.paintBar(seats[0].view); list.push([this.bar, mul(models[own], place(0, -0.5, -MOUTH + 0.14))]); }
       this.around(seats[0].view);
       const pal = seats[0].view.palette, sky = rgb(pal[8]).map(v => (v / 255) * 0.75), line = rgb(pal[9]).map(v => v / 255);
-      const clear = () => { gl.depthMask(true); gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT); };
-      gl.bindFramebuffer(gl.FRAMEBUFFER, layer.framebuffer);
-      gl.clearColor(...sky, 1);
-      clear();
-      gl.enable(gl.DEPTH_TEST);
-      for (const eye of pose.views) {
-        const v = layer.getViewport(eye);
-        if (!v?.width) continue;
-        const big = this.larger(v, now);
-        this.size = [v.width, v.height]; this.from = big && [big.w, big.h];
-        gl.bindFramebuffer(gl.FRAMEBUFFER, big ? big.many : layer.framebuffer);
-        if (big) { gl.viewport(0, 0, big.w, big.h); clear(); } else gl.viewport(v.x, v.y, v.width, v.height);
+      const clear = () => { gl.enable(gl.DEPTH_TEST); gl.depthMask(true); gl.clearColor(...sky, 1); gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT); };
+      const paint = eye => {
         gl.useProgram(this.program);
         gl.uniform4f(this.at.line, ...line, 0.9);
         gl.uniformMatrix4fv(this.at.proj, false, eye.projectionMatrix);
@@ -672,7 +813,29 @@
         gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA);          // los lienzos llevan el color ya multiplicado
         for (const [panel, m] of list) { gl.bindTexture(gl.TEXTURE_2D, panel.tex); draw(3, panel.mesh, m); }
         if (this.beam.n) { gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA); draw(2, this.beam, WORLD); }
-        big?.shrink(layer.framebuffer, v);
+      };
+      if (this.sharp) {
+        try {
+          [this.size, this.from] = this.sharp.draw(pose.views, clear, paint, v => this.larger(v));
+          if (this.sharp.frames === 72) tries.write((this.tries = 0));
+        } catch (e) {
+          // No se puede seguir con la capa normal sin pedir otra sesión: se sale, y al volver a entrar se usa esa.
+          console.warn('VR, capa propia', e); this.burnt = this.failed = true; this.sharp = null;
+          session.end().catch(() => {});
+        }
+      } else {
+        gl.bindFramebuffer(gl.FRAMEBUFFER, layer.framebuffer);
+        clear();
+        for (const eye of pose.views) {
+          const v = layer.getViewport(eye);
+          if (!v?.width) continue;
+          const big = this.larger(v);
+          this.size = [v.width, v.height]; this.from = big && [big.w, big.h];
+          gl.bindFramebuffer(gl.FRAMEBUFFER, big ? big.many : layer.framebuffer);
+          if (big) { gl.viewport(0, 0, big.w, big.h); clear(); } else gl.viewport(v.x, v.y, v.width, v.height);
+          paint(eye);
+          big?.shrink(layer.framebuffer, v);
+        }
       }
       gl.depthMask(true);
       gl.bindVertexArray(null);
@@ -693,16 +856,48 @@
       rings.send();
     }
 
-    // El lienzo grande, si hace falta. Si con él no se llega a los fotogramas del visor, se deja de usar hasta la próxima vez.
-    larger(v, now) {
-      const { gl, pace } = this, zoom = Math.min(1.5, FULL / v.width);
-      if (this.host.cfg.vr.sharp !== 'max' || this.slow || zoom < 1.1) return null;
-      if (now !== pace.at) {
-        const ms = now - pace.at;
-        pace.at = now;
-        if (ms < 200) { pace.sum += ms; pace.n++; }      // las pausas largas no cuentan
-        if (pace.n >= 150) { this.slow = pace.sum / pace.n > (1000 / (this.session.frameRate || 72)) * SLOW; pace.n = pace.sum = 0; if (this.slow) return null; }
-      }
+    // Lo que se ha usado de verdad y a qué ritmo, para contarlo al salir: hay navegadores que no dan lo que se les pide.
+    gauge(now) {
+      const { meter: m } = this, ms = now - m.at;
+      m.at = now;
+      if (ms <= 0 || ms > 200) return;      // ni pausas largas ni el primer fotograma
+      m.n++; m.sum += ms;
+      if (ms < (1000 / (this.session.frameRate || 72)) * 1.3) m.good += ms;
+    }
+    tell() {
+      const { meter: m, size } = this;
+      if (!m || !size || (m.n < 30 && !m.drops.length)) return;
+      (this.reports ??= {})[m.chosen] = { chosen: m.chosen, way: this.from ? 'vrBig' : this.sharp && this.stage === 'high' ? 'vrOwn' : 'vrBase', note: m.note, drops: m.drops, size, fps: m.n ? Math.round((1000 * m.n) / m.sum) : 0, good: m.n && this.session.frameRate ? Math.round((100 * m.good) / m.sum) : null };
+    }
+
+    /* La nitidez elegida se mantiene, salvo que el juego casi se pare. En automática se empieza por la máxima y se baja mientras no se
+       llegue a unos fotogramas por segundo que a este juego le bastan. */
+    lag(now) {
+      const { pace } = this, auto = this.meter.chosen === 'auto', gap = now - pace.last;
+      pace.last = now;
+      if (!(gap < 3000)) { pace.at = now + 2000; pace.n = 0; return; }      // al empezar y tras una pausa larga se dan dos segundos
+      if (now < pace.at) return;
+      if (!pace.n++) { pace.from = now; return; }
+      const ms = now - pace.from;
+      if (ms < (auto ? 3000 : 5000)) return;
+      const fps = (1000 * (pace.n - 1)) / ms;
+      pace.n = 0;
+      if (fps < (auto ? ENOUGH : STUCK)) this.lower(fps);
+    }
+    lower(fps) {
+      const { stage, meter, pace } = this;
+      if (stage === 'normal' || (stage === 'max' && !this.from) || (stage === 'high' && !this.sharp)) return;      // no hay de dónde bajar
+      this.stage = stage === 'max' && this.sharp ? 'high' : 'normal';
+      if (this.sharp) { this.sharp.fresh = 0; if (this.stage === 'normal') this.sharp.ease(); }
+      this.big?.drop(); this.big = null;
+      meter.drops.push([stage, Math.round(fps)]); meter.n = meter.sum = meter.good = 0;      // la cuenta es la de lo que queda puesto
+      pace.last = undefined;
+    }
+
+    // El lienzo grande de la nitidez máxima, si hace falta.
+    larger(v) {
+      const { gl } = this, zoom = Math.min(1.5, FULL / v.width);
+      if (this.stage !== 'max' || zoom < 1.1) return null;
       const w = Math.round(v.width * zoom), h = Math.round(v.height * zoom);
       if (this.big?.w !== w || this.big?.h !== h) { this.big?.drop(); this.big = new Big(gl, w, h); }
       return this.big.ok ? this.big : null;

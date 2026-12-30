@@ -6,7 +6,7 @@
   /* ---------- Ajustes guardados ---------- */
   const calm = matchMedia('(prefers-reduced-motion: reduce)').matches;
   const defaults = () => ({
-    v: 4,
+    v: 5,
     lang: Object.keys(T.LANGS).find(l => navigator.language?.startsWith(l)) ?? 'en',
     game: { players: 1, rules: 'tetris', mode: 0, custom: false, rows: 18, cols: 12, startLevel: 1, gemColors: 6, team: 'versus', samePieces: true, sendLines: true, who: ['human', 'human'] },
     play: { map: true, ghost: true, gradual: true, style: 0, view: 'piece' },
@@ -15,7 +15,7 @@
     colors: { preset: 'tunnel', custom: T.PRESETS.tunnel.slice(), deg: { empty: [100, 0], grid: [100, 0], piece: [100, 0] } },
     video: { look: 'modern', shake: !calm, effects: !calm, tilt: !calm, smooth: true, round: true, shape: 'round', fps: 0, volume: 60 },
     stereo: { format: 'sbs', depth: 40, swap: false, volume: true },
-    vr: { distance: 110, depth: 100, animate: false, sharp: 'high' },
+    vr: { distance: 110, depth: 100, animate: false, sharp: 'auto' },
     sound: { on: true, music: 'tunnel', loop: true, volume: 40 },
     name: '',
   });
@@ -47,7 +47,9 @@
     old.v = 4;
     return old;
   };
-  let cfg = merge(defaults(), upgrade(store.get('settings')));
+  // La nitidez de fábrica en realidad virtual pasó de alta a automática.
+  const sharpen = old => { if (old && !(old.v >= 5)) { if (old.vr?.sharp === 'high') delete old.vr.sharp; old.v = 5; } return old; };
+  let cfg = merge(defaults(), sharpen(upgrade(store.get('settings'))));
   let scores = store.get('scores') ?? {};
   const save = () => store.set('settings', cfg);
 
@@ -88,7 +90,7 @@
     },
     get placed() { return match.placed ? t('vrRecord', match.placed, scores.last.name) : ''; },
     again() { start(); if (!live()) count = 1500; },
-    left() { last = performance.now(); pause(true); hands.forEach(h => h.clear()); if (net && !net.session) openOnline(); },
+    left() { last = performance.now(); pause(true); hands.forEach(h => h.clear()); if (net && !net.session) openOnline(); else if (vr.failed) { tab = '3d'; openOptions(); } },
   });
   let vrPage = 'main', typed = '';             // página del menú de las gafas y código que se está escribiendo
   const hands = [new T.Hands(cfg.input), new T.Hands(cfg.input)];
@@ -213,6 +215,9 @@
   const covered = () => match.paused && !(opened()?.id === 'options' && ['colors', 'video', '3d'].includes(tab));
 
   const say = (seat, html) => { if (seat.said !== html) { seat.said = html; seat.msg.innerHTML = html; } };
+  const SHARP = { auto: 'vrAuto', max: 'vrMax', high: 'vrHigh', normal: 'vrNormal' };
+  // Con qué nitidez se ha visto en las gafas y a cuántas imágenes por segundo.
+  const seen = r => [t('vrSeen', t(SHARP[r.chosen]), t(r.way), ...r.size, r.fps), r.good === null ? '' : t('vrPace', r.good), ...r.drops.map(([s, fps]) => t('vrDropped', t(SHARP[s]), fps)), r.note ? t(r.note) : ''].filter(Boolean).join(' ');
   const card = (title, sub, action) => `<strong>${title}</strong>${action ? `<button data-do="${action}">${sub}</button>` : `<span>${sub}</span>`}`;
 
   function messages() {
@@ -883,8 +888,8 @@
         + `<h3>${t('shape')}</h3>${radios('video.shape', Object.keys(T.SHAPES).map(k => [k, t(`s_${k}`)]))}<br>`
         + check('video.round', t('round')) + check('video.shake', t('shake')) + check('video.effects', t('effects')) + check('video.tilt', t('tilt')) + check('video.smooth', t('smooth')) + select('video.fps', t('fps'), [[30, 30], [60, 60], [120, 120], [0, t('fpsAll')]]) + `<p class="note">${t('fpsHelp')}</p>`,
       '3d': () => `<h3>${t('d3screen')}</h3><button class="main" id="go3d" data-do="stereo">${t(stereo.on ? 'd3off' : 'd3on', 3)}</button><h3>${t('d3format')}</h3>${radios('stereo.format', [['sbs', t('d3sbs')], ['tab', t('d3tab')], ['ana', t('d3ana')]])}<br>`
-        + range('stereo.depth', t('d3depth'), 0, 100) + check('stereo.volume', t('d3volume')) + check('stereo.swap', t('d3swap')) + `<p class="note">${t('d3help')}</p><h3>${t('vr')}</h3>${vr.state === 'yes' ? `<button class="main" id="govr" data-do="vr">${t('vrEnter')}</button>` : `<p>${t({ wait: 'vrLooking', https: 'vrHttps', no: 'vrNone' }[vr.state])}</p>`}${vr.failed ? `<p class="bad" role="alert">${t('vrFail')}</p>` : ''}`
-        + range('vr.distance', t('vrSize'), 60, 250) + range('vr.depth', t('vrDepth'), 50, 200) + check('vr.animate', t('vrAnimate')) + `<p class="note">${t('vrAnimateHelp')}</p>` + select('vr.sharp', t('vrSharp'), [['normal', t('vrNormal')], ['high', t('vrHigh')], ['max', t('vrMax')]]) + `<p class="note">${t('vrSharpHelp')}${vr.size ? ` ${t('vrLast', ...vr.size)}` : ''}${vr.from ? ` ${t('vrFrom', ...vr.from)}` : ''}</p>` + `<p class="note">${t('vrHelp')}</p>`,
+        + range('stereo.depth', t('d3depth'), 0, 100) + check('stereo.volume', t('d3volume')) + check('stereo.swap', t('d3swap')) + `<p class="note">${t('d3help')}</p><h3>${t('vr')}</h3>${vr.state === 'yes' ? `<button class="main" id="govr" data-do="vr">${t('vrEnter')}</button>` : `<p>${t({ wait: 'vrLooking', https: 'vrHttps', no: 'vrNone' }[vr.state])}</p>`}${vr.failed ? `<p class="bad" role="alert">${t('vrFail')}${vr.burnt ? ` ${t('vrRetry')}` : ''}</p>` : ''}`
+        + range('vr.distance', t('vrSize'), 60, 250) + range('vr.depth', t('vrDepth'), 50, 200) + check('vr.animate', t('vrAnimate')) + `<p class="note">${t('vrAnimateHelp')}</p>` + select('vr.sharp', t('vrSharp'), Object.keys(SHARP).map(k => [k, t(SHARP[k])])) + `<p class="note">${t('vrSharpHelp')}${cfg.vr.sharp === 'high' && (vr.burnt || vr.tries > 1) ? ` ${t('vrPlain')}` : ''}</p>${Object.values(vr.reports ?? {}).map(r => `<p class="note">${seen(r)}</p>`).join('')}` + `<p class="note">${t('vrHelp')}</p>`,
       sound: () => `${check('sound.on', t('playMusic', esc(T.keyName(cfg.input.keys.music))))}<h3>${t('music')}</h3>${radios('sound.music', Object.keys(T.music.tracks).map(k => [k, t(`mu_${k}`)]), 'tunes')}
         ${check('sound.loop', t('loop'))}${range('sound.volume', t('musicVolume'), 0, 100)}${range('video.volume', t('volume'), 0, 100)}<p class="note">${t('musicHelp')}</p>`,
     };
@@ -992,10 +997,11 @@
     fit(path);
     if (path.startsWith('sound.')) preview = true;
     if (path === 'sound.music') { cfg.sound.on = true; $('#f-sound-on').checked = true; }
+    if (path === 'vr.sharp') vr.retry();
     if (path === 'lang') { T.lang = v; labels(); }
     save(); applyLook(); applyPlay();
     if (['game.players', 'game.team', 'game.rules', 'game.custom'].includes(path)) openHome();
-    if (['lang', 'colors.preset'].includes(path)) openOptions();
+    if (['lang', 'colors.preset', 'vr.sharp'].includes(path)) openOptions();
     // La demostración de fondo enseña lo que se está eligiendo.
     if (demo && /^game\.(rules|mode|custom|gemColors)$/.test(path)) start(true);
   }
