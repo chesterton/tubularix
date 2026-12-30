@@ -1,6 +1,6 @@
 <div align="center">
 
-<img src="docs/img/tubularix.webp" width="820" alt="Una partida de Tubularix vista en cuatro tubos distintos: infinito a lo Escher, flor, con curvas y espiral de grabado">
+<img src="docs/img/tubularix.webp" width="820" alt="Una partida de Tubularix: primero en el cilindro original y después en un tubo con curvas, en una flor y en el infinito a lo Escher">
 
 # Tubularix
 
@@ -16,20 +16,67 @@ Las piezas caen hacia el fondo del tubo. Completa un anillo y desaparece. Un ani
 
 Tubularix nació en 2008 como un juego de escritorio hecho en C++ y Qt. Esta es la versión para los navegadores de hoy: conserva las reglas del original y añade formas nuevas, partidas online, repeticiones, 3D y realidad virtual.
 
-## Elige tu tubo
+## Del tablero plano al tubo
+
+<p align="center"><img src="docs/img/roll-es.webp" width="480" alt="Animación: un tablero plano se curva hasta juntar sus dos lados, la vista pasa a mirarlo desde arriba y se ve el interior de un tubo"></p>
+
+1. **El tablero de toda la vida.** Las piezas caen hacia abajo. Cuando una fila se llena, desaparece.
+2. **Lo enrollamos.** El lado izquierdo y el derecho se juntan, y el tablero se convierte en un tubo.
+3. **Nos asomamos por arriba.** Cada fila es ahora un anillo. Las de abajo son las del fondo, por eso se ven más pequeñas.
+4. **Y a jugar.** Las piezas caen hacia el fondo. Aquí no hay bordes: una pieza puede cruzar por donde estaban y completar el anillo.
+
+## Nueve tubos, las mismas reglas
+
+El cilindro es el Tubularix original y el mejor para empezar. Los demás se juegan igual: solo cambia cómo se ve el tubo.
 
 <table>
   <tr>
-    <td width="50%"><img src="docs/img/escher-neon.webp" alt="Tubo cuadrado que se retuerce sin fin hacia una copia de sí mismo, en colores neón"><br><b>Infinito, a lo Escher.</b> En el fondo del tubo hay otro tubo, con tu propia partida dentro. También en redondo, en caracola y en una metamorfosis de círculo a cuadrado y a flor.</td>
-    <td width="50%"><img src="docs/img/flower.webp" alt="Tubo con forma de flor de seis pétalos y bloques con gradiente"><br><b>Flor.</b> Seis pétalos, aquí con los bloques en gradiente.</td>
+    <td width="33%" align="center"><img src="docs/img/shape-round.webp" alt="Forma del tubo: Cilindro"><br><b>Cilindro</b></td>
+    <td width="33%" align="center"><img src="docs/img/shape-bend.webp" alt="Forma del tubo: Con curvas"><br><b>Con curvas</b></td>
+    <td width="33%" align="center"><img src="docs/img/shape-flower.webp" alt="Forma del tubo: Flor"><br><b>Flor</b></td>
   </tr>
   <tr>
-    <td><img src="docs/img/bend.webp" alt="Tubo con curvas en colores neón"><br><b>Con curvas.</b> El tubo se dobla despacio mientras juegas.</td>
-    <td><img src="docs/img/print.webp" alt="Tubo en espiral con los colores de un grabado antiguo"><br><b>Espiral.</b> Con los colores Grabado, como una lámina antigua.</td>
+    <td width="33%" align="center"><img src="docs/img/shape-square.webp" alt="Forma del tubo: Cuadrado"><br><b>Cuadrado</b></td>
+    <td width="33%" align="center"><img src="docs/img/shape-twist.webp" alt="Forma del tubo: Espiral"><br><b>Espiral</b></td>
+    <td width="33%" align="center"><img src="docs/img/shape-vortex.webp" alt="Forma del tubo: Infinito redondo"><br><b>Infinito redondo</b></td>
+  </tr>
+  <tr>
+    <td width="33%" align="center"><img src="docs/img/shape-shell.webp" alt="Forma del tubo: Caracola infinita"><br><b>Caracola infinita</b></td>
+    <td width="33%" align="center"><img src="docs/img/shape-escher.webp" alt="Forma del tubo: Infinito, a lo Escher"><br><b>Infinito, a lo Escher</b></td>
+    <td width="33%" align="center"><img src="docs/img/shape-morph.webp" alt="Forma del tubo: Metamorfosis"><br><b>Metamorfosis</b></td>
   </tr>
 </table>
 
-También están el cilindro de siempre y un tubo cuadrado. Cualquier forma combina con cualquier conjunto de colores, o con los que elijas tú.
+Los infinitos no tienen fondo: donde acabaría el tubo hay otra copia de tu partida, y dentro de ella, otra. La metamorfosis cambia de forma según avanza hacia dentro.
+
+### Siete juegos de colores, o los tuyos
+
+<table>
+  <tr>
+    <td width="25%" align="center"><img src="docs/img/color-neon.webp" alt="El tubo con los colores: Neón"><br><b>Neón</b></td>
+    <td width="25%" align="center"><img src="docs/img/color-tunnel.webp" alt="El tubo con los colores: Túnel"><br><b>Túnel</b></td>
+    <td width="25%" align="center"><img src="docs/img/color-print.webp" alt="El tubo con los colores: Grabado"><br><b>Grabado</b></td>
+    <td width="25%" align="center"><img src="docs/img/color-original.webp" alt="El tubo con los colores: Original"><br><b>Original</b></td>
+  </tr>
+  <tr>
+    <td width="25%" align="center"><img src="docs/img/color-black.webp" alt="El tubo con los colores: Negro"><br><b>Negro</b></td>
+    <td width="25%" align="center"><img src="docs/img/color-dark.webp" alt="El tubo con los colores: Oscuro"><br><b>Oscuro</b></td>
+    <td width="25%" align="center"><img src="docs/img/color-clear.webp" alt="El tubo con los colores: Claro"><br><b>Claro</b></td>
+    <td width="25%" align="center"><img src="docs/img/color-custom.webp" alt="El tubo con los colores: Los tuyos"><br><b>Los tuyos</b></td>
+  </tr>
+</table>
+
+### Tres estilos de bloques
+
+<table>
+  <tr>
+    <td width="33%" align="center"><img src="docs/img/blocks-modern.webp" alt="Los bloques de cerca: Relieve"><br><b>Relieve</b></td>
+    <td width="33%" align="center"><img src="docs/img/blocks-gradient.webp" alt="Los bloques de cerca: Gradiente"><br><b>Gradiente</b></td>
+    <td width="33%" align="center"><img src="docs/img/blocks-classic.webp" alt="Los bloques de cerca: Planos, como en el original"><br><b>Planos, como en el original</b></td>
+  </tr>
+</table>
+
+Cualquier forma combina con cualquier color y cualquier estilo de bloques.
 
 ## Muchas maneras de jugar
 
@@ -44,7 +91,7 @@ También están el cilindro de siempre y un tubo cuadrado. Cualquier forma combi
   </tr>
 </table>
 
-- **Seis modos** (tubo o pozo plano, normal o invertido, con o sin paredes), cada uno con reglas de **Tetris o de Columns**.
+- **Seis modos** (tubo o pozo plano, normal o invertido, con o sin paredes), cada uno con las reglas de **completar filas** o con las de **Columns**.
 - **Uno o dos jugadores**: en el mismo ordenador, contra la IA u **online** con un código de seis letras.
 - **Epílogo**: cuando pierdes, rebobina la partida y sigue jugando desde donde quieras.
 - **Repeticiones** que puedes guardar, compartir y continuar tú desde cualquier punto.
