@@ -1,6 +1,6 @@
 <div align="center">
 
-<img src="docs/img/tubularix.webp" width="820" alt="One game of Tubularix seen through four different tubes: infinite Escher style, flower, winding and engraved spiral">
+<img src="docs/img/tubularix.webp" width="820" alt="One game of Tubularix: first in the original cylinder, then in a winding tube, in a flower and in the infinite Escher-style one">
 
 # Tubularix
 
@@ -16,20 +16,67 @@ The pieces fall towards the bottom of the tube. Complete a ring and it disappear
 
 Tubularix was born in 2008 as a desktop game written in C++ and Qt. This is the version for today's browsers: it keeps the rules of the original and adds new shapes, online play, replays, 3D and virtual reality.
 
-## Choose your tube
+## From a flat board to a tube
+
+<p align="center"><img src="docs/img/roll-en.webp" width="480" alt="Animation: a flat board curls until its two sides meet, then the view moves to look down from above and shows the inside of a tube"></p>
+
+1. **The board you know.** Pieces fall down. When a row is full, it disappears.
+2. **Roll it up.** The left and right sides meet, and the board becomes a tube.
+3. **Look in from the top.** Each row is now a ring. The lowest rows are at the far end, so they look smaller.
+4. **Now play.** Pieces fall towards the far end. There are no edges here: a piece can cross where they used to be and complete the ring.
+
+## Nine tubes, the same rules
+
+The cylinder is the original Tubularix, and the best one to start with. The others play the same: only the look of the tube changes.
 
 <table>
   <tr>
-    <td width="50%"><img src="docs/img/escher-neon.webp" alt="Square tube twisting endlessly into a copy of itself, in neon colours"><br><b>Infinite, Escher style.</b> At the bottom of the tube there is another tube, with your own game inside. It also comes round, as an endless seashell, and morphing from circle to square to flower.</td>
-    <td width="50%"><img src="docs/img/flower.webp" alt="Tube shaped like a six-petal flower, with gradient blocks"><br><b>Flower.</b> Six petals, here with gradient blocks.</td>
+    <td width="33%" align="center"><img src="docs/img/shape-round.webp" alt="Tube shape: Cylinder"><br><b>Cylinder</b></td>
+    <td width="33%" align="center"><img src="docs/img/shape-bend.webp" alt="Tube shape: Winding"><br><b>Winding</b></td>
+    <td width="33%" align="center"><img src="docs/img/shape-flower.webp" alt="Tube shape: Flower"><br><b>Flower</b></td>
   </tr>
   <tr>
-    <td><img src="docs/img/bend.webp" alt="Winding tube in neon colours"><br><b>Winding.</b> The tube slowly bends while you play.</td>
-    <td><img src="docs/img/print.webp" alt="Spiral tube in the colours of an old engraving"><br><b>Spiral.</b> With the Engraving colours, like an old print.</td>
+    <td width="33%" align="center"><img src="docs/img/shape-square.webp" alt="Tube shape: Square"><br><b>Square</b></td>
+    <td width="33%" align="center"><img src="docs/img/shape-twist.webp" alt="Tube shape: Spiral"><br><b>Spiral</b></td>
+    <td width="33%" align="center"><img src="docs/img/shape-vortex.webp" alt="Tube shape: Infinite, round"><br><b>Infinite, round</b></td>
+  </tr>
+  <tr>
+    <td width="33%" align="center"><img src="docs/img/shape-shell.webp" alt="Tube shape: Infinite seashell"><br><b>Infinite seashell</b></td>
+    <td width="33%" align="center"><img src="docs/img/shape-escher.webp" alt="Tube shape: Infinite, Escher style"><br><b>Infinite, Escher style</b></td>
+    <td width="33%" align="center"><img src="docs/img/shape-morph.webp" alt="Tube shape: Morphing"><br><b>Morphing</b></td>
   </tr>
 </table>
 
-There is also the classic cylinder and a square tube. Any shape goes with any of the colour presets, or with your own colours.
+The infinite ones have no end: where the tube would stop there is another copy of your game, and inside it, another. The morphing tube changes shape as it goes deeper.
+
+### Seven colour sets, or your own
+
+<table>
+  <tr>
+    <td width="25%" align="center"><img src="docs/img/color-neon.webp" alt="The tube in the colours: Neon"><br><b>Neon</b></td>
+    <td width="25%" align="center"><img src="docs/img/color-tunnel.webp" alt="The tube in the colours: Tunnel"><br><b>Tunnel</b></td>
+    <td width="25%" align="center"><img src="docs/img/color-print.webp" alt="The tube in the colours: Engraving"><br><b>Engraving</b></td>
+    <td width="25%" align="center"><img src="docs/img/color-original.webp" alt="The tube in the colours: Original"><br><b>Original</b></td>
+  </tr>
+  <tr>
+    <td width="25%" align="center"><img src="docs/img/color-black.webp" alt="The tube in the colours: Black"><br><b>Black</b></td>
+    <td width="25%" align="center"><img src="docs/img/color-dark.webp" alt="The tube in the colours: Dark"><br><b>Dark</b></td>
+    <td width="25%" align="center"><img src="docs/img/color-clear.webp" alt="The tube in the colours: Clear"><br><b>Clear</b></td>
+    <td width="25%" align="center"><img src="docs/img/color-custom.webp" alt="The tube in the colours: Your own"><br><b>Your own</b></td>
+  </tr>
+</table>
+
+### Three block styles
+
+<table>
+  <tr>
+    <td width="33%" align="center"><img src="docs/img/blocks-modern.webp" alt="Close-up of the blocks: Bevelled"><br><b>Bevelled</b></td>
+    <td width="33%" align="center"><img src="docs/img/blocks-gradient.webp" alt="Close-up of the blocks: Gradient"><br><b>Gradient</b></td>
+    <td width="33%" align="center"><img src="docs/img/blocks-classic.webp" alt="Close-up of the blocks: Flat, like the original"><br><b>Flat, like the original</b></td>
+  </tr>
+</table>
+
+Any shape goes with any colours and any block style.
 
 ## Many ways to play
 
@@ -44,7 +91,7 @@ There is also the classic cylinder and a square tube. Any shape goes with any of
   </tr>
 </table>
 
-- **Six modes** (tube or flat well, normal or inverted, with or without walls), each with **Tetris or Columns** rules.
+- **Six modes** (tube or flat well, normal or inverted, with or without walls), each with the rules of **completing rows** or with **Columns** rules.
 - **One or two players**: on the same computer, against the AI or **online** with a six-letter code.
 - **Epilogue**: when you lose, rewind the game and play on from any point.
 - **Replays** you can save, share and take over halfway through.
