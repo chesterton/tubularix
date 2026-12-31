@@ -1,6 +1,6 @@
-# Tubularix 1.13.1: instalarlo y jugar en 3D, en realidad virtual y en la Steam Deck
+# Tubularix 1.14: instalarlo y jugar en 3D, en realidad virtual y en la Steam Deck
 
-Novedades de la 1.13: el menú de la realidad virtual se maneja también con un mando normal, y hay una opción contra la imagen doble de las pantallas sin gafas. De la 1.12: en una pantalla 3D con DisplayXR se puede jugar con el teclado y el ratón (apartado 3). De la 1.11: las piezas clásicas suenan enteras, con sus trinos y adornos, y hay tres nuevas: Rage Over the Lost Penny y el segundo movimiento de la sonata n.º 22, de Beethoven, y la Fantasía-Impromptu de Chopin. La música ya no lleva percusión. Las reglas no cambian: de la 1.0 a la 1.13, todas pueden jugar juntas online.
+Novedades de la 1.14: con el navegador DisplayXR, el tablero se ve en 3D dentro de la propia página (apartado 3). De la 1.13: el menú de la realidad virtual se maneja también con un mando normal, y hay una opción contra la imagen doble de las pantallas sin gafas. De la 1.12: en una pantalla 3D con DisplayXR se puede jugar con el teclado y el ratón (apartado 3). De la 1.11: las piezas clásicas suenan enteras, con sus trinos y adornos, y hay tres nuevas: Rage Over the Lost Penny y el segundo movimiento de la sonata n.º 22, de Beethoven, y la Fantasía-Impromptu de Chopin. La música ya no lleva percusión. Las reglas no cambian: de la 1.0 a la 1.13, todas pueden jugar juntas online.
 
 Se juega en <https://tubularix.sourceforge.net/tubularixJS/tubularix.html>.
 
@@ -69,7 +69,13 @@ En Opciones > 3D se ve cuál se ha usado de verdad la última vez con cada nitid
 4. En Opciones > 3D se ajustan la profundidad y el intercambio de ojos. Con otro 3 se quita.
 5. **Si se ve doble:** Opciones > 3D > Menos imagen doble. Lo que mejor funciona es Suave con los colores "Grabado" (Opciones > Colores). En realidad virtual está también en su menú.
 
-**En Linux, con DisplayXR:** entra en Opciones > 3D > "Entrar en realidad virtual". DisplayXR se queda con el teclado, así que las teclas son otras. Con un mando se juega como siempre. En el menú, cruceta o joystick para moverse, ✕ (o A) para elegir y ○ (o B) para volver.
+**Con el navegador DisplayXR (probado en Linux):** no hace falta SpatialLabs Go ni partir la pantalla.
+
+1. Instala [DisplayXR](https://displayxr.org/download) y su [navegador](https://github.com/DisplayXR/displayxr-browser/releases/latest).
+2. Abre el juego en ese navegador y pulsa **3**. El tablero se ve plano algo más de un segundo y luego pasa a 3D. Los menús siguen planos y el teclado funciona como siempre.
+3. Si prefieres los otros formatos, quita "3D dentro de la página" en Opciones > 3D.
+
+**Realidad virtual en la pantalla, con DisplayXR en Linux:** entra en Opciones > 3D > "Entrar en realidad virtual". DisplayXR se queda con el teclado, así que las teclas son otras. Con un mando se juega como siempre. En el menú, cruceta o joystick para moverse, ✕ (o A) para elegir y ○ (o B) para volver.
 
 | Tecla | Qué hace |
 |---|---|

@@ -226,5 +226,9 @@ html[data-eyes] dialog::backdrop { background: none; }
 .stereo #bar { position: fixed; inset: 0 0 auto; z-index: 5; background: var(--bg); margin-top: -64px; }
 .stereo #bar.show, .stereo #bar:focus-within { margin-top: 0; }
 .stereo #back { transform: translateX(calc(var(--far, 0px) * var(--eye, -.5))); }
+/* 3D dentro de la página (navegador DisplayXR). Ni el lienzo ni lo que lo contiene pueden llevar filtros, opacidad o movimiento. */
+.pane { grid-area: 1 / 1; display: block; pointer-events: none; will-change: transform; transform: translateZ(0); }
+.well.cover { z-index: 1; background: var(--bg); opacity: .996; filter: none !important; }
+#stage:has(.pane) { will-change: auto; transition: none; } .pane ~ .msg { animation: none; }
 .veil { position: fixed; inset: 0; width: 100vw; height: 100vh; max-width: none; max-height: none; margin: 0; padding: 0; border: 0; pointer-events: none; }
 .hand { position: fixed; inset: 0 auto auto 0; margin: 0; padding: 0; border: 0; background: none; overflow: visible; pointer-events: none; transform-origin: 0 0; opacity: 0; line-height: 0; }

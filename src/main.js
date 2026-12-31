@@ -14,7 +14,7 @@
     pad: { map: structuredClone(T.DEFAULT_PAD), devices: ['auto', 'auto'], rumble: 100 },
     colors: { preset: 'tunnel', custom: T.PRESETS.tunnel.slice(), deg: { empty: [100, 0], grid: [100, 0], piece: [100, 0] } },
     video: { look: 'modern', shake: !calm, effects: !calm, tilt: !calm, smooth: true, round: true, shape: 'round', fps: 0, volume: 60 },
-    stereo: { format: 'sbs', depth: 40, swap: false, volume: true, ghost: 'off' },
+    stereo: { format: 'sbs', depth: 40, swap: false, volume: true, ghost: 'off', inpage: true },
     vr: { distance: 110, depth: 100, animate: false, sharp: 'auto' },
     sound: { on: true, music: 'tunnel', loop: true, volume: 40 },
     name: '',
@@ -64,6 +64,7 @@
   const stage = $('#stage'), pads = new T.Pads(), back = $('#back');
   let match, seats = [], demo = true, shake = 0, demoTimer, padList = [];
   const stereo = new T.Stereo();
+  stereo.changed = () => { backKey = ''; if ($('#options').open && tab === '3d') openOptions(); };
   const vr = new T.VR({
     get seats() { return seats; }, get match() { return match; }, get cfg() { return cfg; }, get me() { return mine(); }, get over() { return !demo && match.s.over; }, get demo() { return demo; }, get ink() { return getInk(); }, menu: () => vrMenu(),
     step, messages,
@@ -485,7 +486,9 @@
     epilogueBar();
     shake *= Math.exp(-ms / 130);
     const a = shake > 0.3 ? shake : 0;
-    stage.style.transform = a ? `translate(${Math.sin(now / 17) * a}px, ${Math.cos(now / 13) * a}px) rotate(${Math.sin(now / 21) * a * 0.045}deg)` : '';
+    // En 3D dentro de la página, el lienzo no se puede mover: tiembla el dibujo.
+    if (stereo.page) stereo.page.shift = [Math.sin(now / 17) * a, Math.cos(now / 13) * a].map(v => Math.round(v * Math.min(devicePixelRatio || 1, 2)));
+    stage.style.transform = a && !stereo.page ? `translate(${Math.sin(now / 17) * a}px, ${Math.cos(now / 13) * a}px) rotate(${Math.sin(now / 21) * a * 0.045}deg)` : '';
     backdrop(now);
   }
 
@@ -895,7 +898,7 @@
       video: () => `<h3>${t('look')}</h3>${radios('video.look', [['modern', t('lModern')], ['gradient', t('lGradient')], ['classic', t('lClassic')]])}<br>`
         + `<h3>${t('shape')}</h3>${radios('video.shape', Object.keys(T.SHAPES).map(k => [k, t(`s_${k}`)]))}<br>`
         + check('video.round', t('round')) + check('video.shake', t('shake')) + check('video.effects', t('effects')) + check('video.tilt', t('tilt')) + check('video.smooth', t('smooth')) + select('video.fps', t('fps'), [[30, 30], [60, 60], [120, 120], [0, t('fpsAll')]]) + `<p class="note">${t('fpsHelp')}</p>`,
-      '3d': () => `<h3>${t('d3screen')}</h3><button class="main" id="go3d" data-do="stereo">${t(stereo.on ? 'd3off' : 'd3on', 3)}</button><h3>${t('d3format')}</h3>${radios('stereo.format', [['sbs', t('d3sbs')], ['tab', t('d3tab')], ['ana', t('d3ana')]])}<br>`
+      '3d': () => `<h3>${t('d3screen')}</h3><button class="main" id="go3d" data-do="stereo">${t(stereo.on ? 'd3off' : 'd3on', 3)}</button>${T.inPage() ? check('stereo.inpage', t('d3page')) + `<p class="note">${t(stereo.denied ? 'd3pageNo' : 'd3pageHelp')}</p>` : ''}<h3>${t('d3format')}</h3>${radios('stereo.format', [['sbs', t('d3sbs')], ['tab', t('d3tab')], ['ana', t('d3ana')]])}<br>`
         + range('stereo.depth', t('d3depth'), 0, 100) + check('stereo.volume', t('d3volume')) + check('stereo.swap', t('d3swap')) + select('stereo.ghost', t('d3ghost'), GHOST()) + `<p class="note">${t('d3ghostHelp')}</p><p class="note">${t('d3help')}</p><h3>${t('vr')}</h3>${vr.state === 'yes' ? `<button class="main" id="govr" data-do="vr">${t('vrEnter')}</button>` : `<p>${t({ wait: 'vrLooking', https: 'vrHttps', no: 'vrNone' }[vr.state])}</p>`}${vr.failed ? `<p class="bad" role="alert">${t('vrFail')}${vr.burnt ? ` ${t('vrRetry')}` : ''}</p>` : ''}`
         + range('vr.distance', t('vrSize'), 60, 250) + range('vr.depth', t('vrDepth'), 50, 200) + check('vr.animate', t('vrAnimate')) + `<p class="note">${t('vrAnimateHelp')}</p>` + select('vr.sharp', t('vrSharp'), Object.keys(SHARP).map(k => [k, t(SHARP[k])])) + `<p class="note">${t('vrSharpHelp')}${cfg.vr.sharp === 'high' && (vr.burnt || vr.tries > 1) ? ` ${t('vrPlain')}` : ''}</p>${Object.values(vr.reports ?? {}).map(r => `<p class="note">${seen(r)}</p>`).join('')}` + `<p class="note">${t('vrHelp')}</p><p class=\"note\">${t('vrKeys')}</p>`,
       sound: () => `${check('sound.on', t('playMusic', esc(T.keyName(cfg.input.keys.music))))}<h3>${t('music')}</h3>${radios('sound.music', Object.keys(T.music.tracks).map(k => [k, t(`mu_${k}`)]), 'tunes')}

@@ -105,7 +105,7 @@ Cualquier forma combina con cualquier color y cualquier estilo de bloques.
 | **Móvil o tableta** | La misma página, con botones táctiles. Se puede instalar y jugar sin conexión |
 | **Mando** | Conéctalo y pulsa cualquier botón. Los menús también se manejan con él |
 | **Steam Deck** | En el navegador, con sus propios controles |
-| **Pantalla 3D** | Pulsa <kbd>3</kbd>: lado a lado, arriba y abajo, o gafas rojo y cian |
+| **Pantalla 3D** | Pulsa <kbd>3</kbd>: lado a lado, arriba y abajo, o gafas rojo y cian. En el [navegador DisplayXR](https://github.com/DisplayXR/displayxr-browser), dentro de la propia página |
 | **Gafas de realidad virtual** | Abre la página en el navegador de las gafas y elige «Entrar en realidad virtual». Dos jugadores, cooperativo, online, epílogo, formas, colores y música: todo está en un menú, sin quitárselas. Probado en unas Pico 4 |
 
 <p align="center"><img src="docs/img/phone.webp" width="260" alt="Tubularix en un móvil, con botones táctiles"></p>
