@@ -95,7 +95,7 @@ Cualquier forma combina con cualquier color y cualquier estilo de bloques.
 - **Uno o dos jugadores**: en el mismo ordenador, contra la IA u **online** con un código de seis letras.
 - **Epílogo**: cuando pierdes, rebobina la partida y sigue jugando desde donde quieras.
 - **Repeticiones** que puedes guardar, compartir y continuar tú desde cualquier punto.
-- **Seis músicas** que sintetiza el propio juego: una original de 8 bits, Bach, Mozart, Beethoven y Grieg.
+- **Nueve músicas** que sintetiza el propio juego: una original de 8 bits y piezas completas de Beethoven, Chopin, Bach, Mozart y Grieg, con sus adornos.
 
 ## Juega donde quieras
 
@@ -105,7 +105,7 @@ Cualquier forma combina con cualquier color y cualquier estilo de bloques.
 | **Móvil o tableta** | La misma página, con botones táctiles. Se puede instalar y jugar sin conexión |
 | **Mando** | Conéctalo y pulsa cualquier botón. Los menús también se manejan con él |
 | **Steam Deck** | En el navegador, con sus propios controles |
-| **Pantalla 3D** | Pulsa <kbd>3</kbd>: lado a lado, arriba y abajo, o gafas rojo y cian |
+| **Pantalla 3D** | Pulsa <kbd>3</kbd>: lado a lado, arriba y abajo, o gafas rojo y cian. En el [navegador DisplayXR](https://github.com/DisplayXR/displayxr-browser), dentro de la propia página |
 | **Gafas de realidad virtual** | Abre la página en el navegador de las gafas y elige «Entrar en realidad virtual». Dos jugadores, cooperativo, online, epílogo, formas, colores y música: todo está en un menú, sin quitárselas. Probado en unas Pico 4 |
 
 <p align="center"><img src="docs/img/phone.webp" width="260" alt="Tubularix en un móvil, con botones táctiles"></p>

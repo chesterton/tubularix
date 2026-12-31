@@ -14,7 +14,7 @@
     pad: { map: structuredClone(T.DEFAULT_PAD), devices: ['auto', 'auto'], rumble: 100 },
     colors: { preset: 'tunnel', custom: T.PRESETS.tunnel.slice(), deg: { empty: [100, 0], grid: [100, 0], piece: [100, 0] } },
     video: { look: 'modern', shake: !calm, effects: !calm, tilt: !calm, smooth: true, round: true, shape: 'round', fps: 0, volume: 60 },
-    stereo: { format: 'sbs', depth: 40, swap: false, volume: true },
+    stereo: { format: 'sbs', depth: 40, swap: false, volume: true, ghost: 'off', inpage: true },
     vr: { distance: 110, depth: 100, animate: false, sharp: 'auto' },
     sound: { on: true, music: 'tunnel', loop: true, volume: 40 },
     name: '',
@@ -64,6 +64,7 @@
   const stage = $('#stage'), pads = new T.Pads(), back = $('#back');
   let match, seats = [], demo = true, shake = 0, demoTimer, padList = [];
   const stereo = new T.Stereo();
+  stereo.changed = () => { backKey = ''; if ($('#options').open && tab === '3d') openOptions(); };
   const vr = new T.VR({
     get seats() { return seats; }, get match() { return match; }, get cfg() { return cfg; }, get me() { return mine(); }, get over() { return !demo && match.s.over; }, get demo() { return demo; }, get ink() { return getInk(); }, menu: () => vrMenu(),
     step, messages,
@@ -446,7 +447,7 @@
     const ms = Math.max(0, Math.min(now - last, 100)), dialog = opened();
     last = now;
     padList = pads.poll(onPad);
-    if (held && now > held.at) { const d = opened(); if (d && padIn) { held.at = now + 85; navigate(d, held.button); } else held = null; }
+    if (held && now > held.at) { const d = opened(); if (vr.on && vr.showing && !rewind) { held.at = now + 130; vr.button(MENU_PAD[held.button], true, false, 'pad'); } else if (d && padIn) { held.at = now + 85; navigate(d, held.button); } else held = null; }
     if (!match) return null;
     const wasOver = match.s.over;
     if (live()) { netStep(ms); if (!dialog && human(net.me)) within(net.me, () => hands[net.me].tick(pilots[net.me], ms)); }
@@ -485,7 +486,9 @@
     epilogueBar();
     shake *= Math.exp(-ms / 130);
     const a = shake > 0.3 ? shake : 0;
-    stage.style.transform = a ? `translate(${Math.sin(now / 17) * a}px, ${Math.cos(now / 13) * a}px) rotate(${Math.sin(now / 21) * a * 0.045}deg)` : '';
+    // En 3D dentro de la página, el lienzo no se puede mover: tiembla el dibujo.
+    if (stereo.page) stereo.page.shift = [Math.sin(now / 17) * a, Math.cos(now / 13) * a].map(v => Math.round(v * Math.min(devicePixelRatio || 1, 2)));
+    stage.style.transform = a && !stereo.page ? `translate(${Math.sin(now / 17) * a}px, ${Math.cos(now / 13) * a}px) rotate(${Math.sin(now / 21) * a * 0.045}deg)` : '';
     backdrop(now);
   }
 
@@ -600,6 +603,7 @@
     if (opened() || e.ctrlKey || e.metaKey || e.altKey) return;
     if (rewind) { rewindKey(e); return; }
     const { keys } = cfg.input, own = keyOwner(e.code);
+    if (vr.on && (!own || vr.showing || match.s.over) && vr.key(e.code, true)) { e.preventDefault(); return; }
     if (own || e.code === 'Space' && !e.target.closest('button')) e.preventDefault();
     if (e.repeat) return;
     if (own) press(...own);
@@ -610,7 +614,7 @@
     else if (e.code === 'KeyF') fullscreen();
     else if (e.code === 'Digit3') toggle3d();
   });
-  addEventListener('keyup', e => { if (rewind) { unscrub(scrubKey(e.code)); return; } const own = match && keyOwner(e.code); if (own) release(...own); });
+  addEventListener('keyup', e => { if (rewind) { unscrub(scrubKey(e.code)); return; } if (vr.on && vr.key(e.code, false)) return; const own = match && keyOwner(e.code); if (own) release(...own); });
   addEventListener('pointerdown', () => { usePad(false); T.sound.unlock(); });
   addEventListener('blur', () => { if (vr.on) return; if (rewind) rewind.dir = 0; if (!live()) pause(true); });
   document.addEventListener('visibilitychange', () => document.hidden && !vr.on && pause(true));
@@ -619,6 +623,7 @@
     if ($('#options').open && tab === 'pad') setTimeout(openOptions, 60);
   };
 
+  const MENU_PAD = { 0: 'drop', 1: 'rotateCC', 3: 'rotateC', 9: 'pause', 12: 'up', 13: 'down', 14: 'left', 15: 'right' };
   let held = null;                            // cruceta mantenida en un menú
   function onPad(n, button, down, pad) {
     if (down) { T.PAD_NAMES = pad.names; usePad(true); T.sound.unlock(); }
@@ -634,6 +639,12 @@
       if (down && rewind.movie && button === 0) togglePlay();
       else if (down && (button === 0 || action === 'pause')) playOn();
       else if (down && (button === 1 || action === 'epilogue')) leaveRewind();
+      return;
+    }
+    // El menú de las gafas también se lleva con un mando normal: cruceta o joystick, ✕ elige y ○ vuelve.
+    if (vr.on && down && !demo && (match.paused || match.s.over || vr.showing)) {
+      const a = action === 'pause' ? 'pause' : MENU_PAD[button];
+      if (a) vr.button(a === 'rotateCC' && !vr.list()?.back ? 'pause' : a, true, false, 'pad');
       return;
     }
     if (vr.on && (action === 'epilogue' || ((match.paused || match.s.over) && [1, 3].includes(button)))) return;      // esos menús no se ven con las gafas
@@ -887,9 +898,9 @@
       video: () => `<h3>${t('look')}</h3>${radios('video.look', [['modern', t('lModern')], ['gradient', t('lGradient')], ['classic', t('lClassic')]])}<br>`
         + `<h3>${t('shape')}</h3>${radios('video.shape', Object.keys(T.SHAPES).map(k => [k, t(`s_${k}`)]))}<br>`
         + check('video.round', t('round')) + check('video.shake', t('shake')) + check('video.effects', t('effects')) + check('video.tilt', t('tilt')) + check('video.smooth', t('smooth')) + select('video.fps', t('fps'), [[30, 30], [60, 60], [120, 120], [0, t('fpsAll')]]) + `<p class="note">${t('fpsHelp')}</p>`,
-      '3d': () => `<h3>${t('d3screen')}</h3><button class="main" id="go3d" data-do="stereo">${t(stereo.on ? 'd3off' : 'd3on', 3)}</button><h3>${t('d3format')}</h3>${radios('stereo.format', [['sbs', t('d3sbs')], ['tab', t('d3tab')], ['ana', t('d3ana')]])}<br>`
-        + range('stereo.depth', t('d3depth'), 0, 100) + check('stereo.volume', t('d3volume')) + check('stereo.swap', t('d3swap')) + `<p class="note">${t('d3help')}</p><h3>${t('vr')}</h3>${vr.state === 'yes' ? `<button class="main" id="govr" data-do="vr">${t('vrEnter')}</button>` : `<p>${t({ wait: 'vrLooking', https: 'vrHttps', no: 'vrNone' }[vr.state])}</p>`}${vr.failed ? `<p class="bad" role="alert">${t('vrFail')}${vr.burnt ? ` ${t('vrRetry')}` : ''}</p>` : ''}`
-        + range('vr.distance', t('vrSize'), 60, 250) + range('vr.depth', t('vrDepth'), 50, 200) + check('vr.animate', t('vrAnimate')) + `<p class="note">${t('vrAnimateHelp')}</p>` + select('vr.sharp', t('vrSharp'), Object.keys(SHARP).map(k => [k, t(SHARP[k])])) + `<p class="note">${t('vrSharpHelp')}${cfg.vr.sharp === 'high' && (vr.burnt || vr.tries > 1) ? ` ${t('vrPlain')}` : ''}</p>${Object.values(vr.reports ?? {}).map(r => `<p class="note">${seen(r)}</p>`).join('')}` + `<p class="note">${t('vrHelp')}</p>`,
+      '3d': () => `<h3>${t('d3screen')}</h3><button class="main" id="go3d" data-do="stereo">${t(stereo.on ? 'd3off' : 'd3on', 3)}</button>${T.inPage() ? check('stereo.inpage', t('d3page')) + `<p class="note">${t(stereo.denied ? 'd3pageNo' : 'd3pageHelp')}</p>` : ''}<h3>${t('d3format')}</h3>${radios('stereo.format', [['sbs', t('d3sbs')], ['tab', t('d3tab')], ['ana', t('d3ana')]])}<br>`
+        + range('stereo.depth', t('d3depth'), 0, 100) + check('stereo.volume', t('d3volume')) + check('stereo.swap', t('d3swap')) + select('stereo.ghost', t('d3ghost'), GHOST()) + `<p class="note">${t('d3ghostHelp')}</p><p class="note">${t('d3help')}</p><h3>${t('vr')}</h3>${vr.state === 'yes' ? `<button class="main" id="govr" data-do="vr">${t('vrEnter')}</button>` : `<p>${t({ wait: 'vrLooking', https: 'vrHttps', no: 'vrNone' }[vr.state])}</p>`}${vr.failed ? `<p class="bad" role="alert">${t('vrFail')}${vr.burnt ? ` ${t('vrRetry')}` : ''}</p>` : ''}`
+        + range('vr.distance', t('vrSize'), 60, 250) + range('vr.depth', t('vrDepth'), 50, 200) + check('vr.animate', t('vrAnimate')) + `<p class="note">${t('vrAnimateHelp')}</p>` + select('vr.sharp', t('vrSharp'), Object.keys(SHARP).map(k => [k, t(SHARP[k])])) + `<p class="note">${t('vrSharpHelp')}${cfg.vr.sharp === 'high' && (vr.burnt || vr.tries > 1) ? ` ${t('vrPlain')}` : ''}</p>${Object.values(vr.reports ?? {}).map(r => `<p class="note">${seen(r)}</p>`).join('')}` + `<p class="note">${t('vrHelp')}</p><p class=\"note\">${t('vrKeys')}</p>`,
       sound: () => `${check('sound.on', t('playMusic', esc(T.keyName(cfg.input.keys.music))))}<h3>${t('music')}</h3>${radios('sound.music', Object.keys(T.music.tracks).map(k => [k, t(`mu_${k}`)]), 'tunes')}
         ${check('sound.loop', t('loop'))}${range('sound.volume', t('musicVolume'), 0, 100)}${range('video.volume', t('volume'), 0, 100)}<p class="note">${t('musicHelp')}</p>`,
     };
@@ -899,6 +910,7 @@
   }
 
   /* El menú de la realidad virtual: las mismas opciones, por filas. `look` destapa el tablero para ver cómo queda. */
+  const GHOST = () => [['off', t('vrOff')], ['soft', t('d3soft')], ['strong', t('d3strong')]];
   function vrMenu() {
     const over = match.s.over, off = t('vrOff');
     const pick = (path, label, items, more) => { const at = items.findIndex(([v]) => String(v) === String(get(path))); return { label, value: items[at]?.[1] ?? '', turn: d => set(path, items[(at + d + items.length) % items.length][0]), ...more }; };
@@ -964,6 +976,7 @@
       { label: t('vrSize'), value: `${(cfg.vr.distance / 100).toFixed(1)} m`, turn: d => set('vr.distance', Math.min(250, Math.max(60, cfg.vr.distance + d * 10))), ...look },
       { label: t('vrDepth'), value: `${cfg.vr.depth} %`, turn: d => set('vr.depth', Math.min(200, Math.max(50, cfg.vr.depth + d * 10))), ...look },
       flag('vr.animate', t('vrAnimate'), look),
+      pick('stereo.ghost', t('d3ghost'), GHOST(), look),
       { label: t('music'), value: tune ? tunes[tune - 1][1] : off, music: true, turn: d => { const n = (tune + d + tunes.length + 1) % (tunes.length + 1); if (n) cfg.sound.music = tunes[n - 1][0]; set('sound.on', n > 0); } },
       ...(live() ? [{ label: t('onLeave'), gap: true, close: true, act: () => { dropNet(); vr.host.again(); } }]
         : [{ label: t('gameType'), more: true, gap: true, act: go('game') }, { label: t('online'), more: true, act: go('online') }]),
@@ -1267,7 +1280,7 @@
       <tr><td>${t('restartKey')}</td><td colspan="2">${esc(T.keyName(k.restart))}</td><td>${cfg.pad.map.restart.map(b => T.PAD_NAMES[b]).join(' ')}</td></tr>
       <tr><td>${t('musicKey')}</td><td colspan="2">${esc(T.keyName(k.music))}</td><td></td></tr>
       <tr><td>${t('epiKey')}</td><td colspan="2">${esc(T.keyName(k.epilogue))}</td><td>${cfg.pad.map.epilogue.map(b => T.PAD_NAMES[b]).join(' ')}</td></tr></table></div>
-      <p>${t('fsHelp')}</p><h3>${t('mouse')}</h3><p>${t('mouseHelp')}</p><h3>${t('about')}</h3><p>${t('version', RELEASE)}</p><p>${t('credits')}</p><p>${t('contact')}: <a href="mailto:tubularix@gmail.com">tubularix@gmail.com</a></p>
+      <p>${t('fsHelp')}</p><h3>${t('mouse')}</h3><p>${t('mouseHelp')}</p><h3>${t('about')}</h3><p>${t('version', RELEASE)}</p><p>${t('credits')}</p><p>${t('scoresFrom')}</p><p>${t('contact')}: <a href="mailto:tubularix@gmail.com">tubularix@gmail.com</a></p>
       <p>${t('webs')}:<br><a href="https://tubularix.sourceforge.net/" target="_blank" rel="noopener">tubularix.sourceforge.net</a><br><a href="https://github.com/chesterton/tubularix" target="_blank" rel="noopener">github.com/chesterton/tubularix</a></p>
       <h3>${t('privacy')}</h3><p>${t('privacyHelp')}</p><p class="dedication">${t('dedication')}<span>Miguel</span></p>`);
   }

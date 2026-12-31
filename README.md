@@ -95,7 +95,7 @@ Any shape goes with any colours and any block style.
 - **One or two players**: on the same computer, against the AI or **online** with a six-letter code.
 - **Epilogue**: when you lose, rewind the game and play on from any point.
 - **Replays** you can save, share and take over halfway through.
-- **Six tunes** synthesised by the game itself: an 8-bit original, plus Bach, Mozart, Beethoven and Grieg.
+- **Nine tunes** synthesised by the game itself: an 8-bit original, plus complete pieces by Beethoven, Chopin, Bach, Mozart and Grieg, ornaments and all.
 
 ## Play it anywhere
 
@@ -105,7 +105,7 @@ Any shape goes with any colours and any block style.
 | **Phone or tablet** | The same page, with touch buttons. You can install it and play offline |
 | **Gamepad** | Plug it in and press any button. The menus work with it too |
 | **Steam Deck** | In the browser, with its own controls |
-| **3D display** | Press <kbd>3</kbd>: side by side, top and bottom, or red and cyan glasses |
+| **3D display** | Press <kbd>3</kbd>: side by side, top and bottom, or red and cyan glasses. In the [DisplayXR browser](https://github.com/DisplayXR/displayxr-browser), right inside the page |
 | **VR headset** | Open the page in the headset's browser and choose "Enter virtual reality". Two-player, co-op and online games, the epilogue, shapes, colours and music are all in a menu inside the headset. Tested on a Pico 4 |
 
 <p align="center"><img src="docs/img/phone.webp" width="260" alt="Tubularix on a phone, with touch buttons"></p>
