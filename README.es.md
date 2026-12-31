@@ -95,7 +95,7 @@ Cualquier forma combina con cualquier color y cualquier estilo de bloques.
 - **Uno o dos jugadores**: en el mismo ordenador, contra la IA u **online** con un código de seis letras.
 - **Epílogo**: cuando pierdes, rebobina la partida y sigue jugando desde donde quieras.
 - **Repeticiones** que puedes guardar, compartir y continuar tú desde cualquier punto.
-- **Seis músicas** que sintetiza el propio juego: una original de 8 bits, Bach, Mozart, Beethoven y Grieg.
+- **Nueve músicas** que sintetiza el propio juego: una original de 8 bits y piezas completas de Beethoven, Chopin, Bach, Mozart y Grieg, con sus adornos.
 
 ## Juega donde quieras
 

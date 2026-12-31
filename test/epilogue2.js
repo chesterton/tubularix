@@ -5,7 +5,7 @@ const pads = `window.G = [{ id: 'Mando', index: 0, connected: true, mapping: 'st
 const lose = p => p.evaluate(() => { const b = Tubularix.debug.match.boards[0]; for (let i = 0; i < 9; i++) { b.drop(); Tubularix.debug.tape.record(Tubularix.debug.match, [0]); Tubularix.debug.match.step(); } });
 (async () => {
   await run({ init: pads }, async (p, ok) => {
-    const c = await p.evaluate(() => Tubularix.debug.cfg); ok('ajustes viejos: tecla y botón libres', c.v === 4 && c.input.keys.epilogue === 'KeyT' && c.input.keys.p1.drop === 'KeyE' && c.pad.map.epilogue[0] === 7 && c.pad.map.drop[0] === 6, JSON.stringify([c.input.keys.epilogue, c.pad.map.epilogue]));
+    const c = await p.evaluate(() => Tubularix.debug.cfg); ok('ajustes viejos: tecla y botón libres', c.v === 5 && c.input.keys.epilogue === 'KeyT' && c.input.keys.p1.drop === 'KeyE' && c.pad.map.epilogue[0] === 7 && c.pad.map.drop[0] === 6, JSON.stringify([c.input.keys.epilogue, c.pad.map.epilogue]));
     const btn = (b, v) => p.evaluate(([b, v]) => { G[0].buttons[b].pressed = v; }, [b, v]), tap = async b => { await btn(b, true); await wait(60); await btn(b, false); await wait(60); };
     const st = () => p.evaluate(() => { const D = Tubularix.debug; return { rew: !!D.rewind, at: D.rewind?.at, marks: D.tape.marks, over: D.match.s.over, epi: !!D.match.epilogue, rot: D.match.boards[0].s.cur.rot }; });
     await p.evaluate(() => { for (let i = 0; i < 10; i++) (Tubularix.debug.scores['tetris.0'] ??= []).push({ name: 'x', score: 1e6, level: 1, lines: 1, at: 0 }); });

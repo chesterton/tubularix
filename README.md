@@ -95,7 +95,7 @@ Any shape goes with any colours and any block style.
 - **One or two players**: on the same computer, against the AI or **online** with a six-letter code.
 - **Epilogue**: when you lose, rewind the game and play on from any point.
 - **Replays** you can save, share and take over halfway through.
-- **Six tunes** synthesised by the game itself: an 8-bit original, plus Bach, Mozart, Beethoven and Grieg.
+- **Nine tunes** synthesised by the game itself: an 8-bit original, plus complete pieces by Beethoven, Chopin, Bach, Mozart and Grieg, ornaments and all.
 
 ## Play it anywhere
 

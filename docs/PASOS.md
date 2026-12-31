@@ -1,6 +1,6 @@
-# Tubularix 1.9.1: instalarlo y jugar en 3D, en realidad virtual y en la Steam Deck
+# Tubularix 1.13: instalarlo y jugar en 3D, en realidad virtual y en la Steam Deck
 
-Novedades de la 1.9.1: mejor imagen en realidad virtual. La nitidez de fábrica es la automática: empieza por la máxima y solo baja si las gafas no llegan a 36 imágenes por segundo. Las reglas no cambian: de la 1.0 a la 1.9.1, todas pueden jugar juntas online.
+Novedades de la 1.13: el menú de la realidad virtual se maneja también con un mando normal, y hay una opción contra la imagen doble de las pantallas sin gafas. De la 1.12: en una pantalla 3D con DisplayXR se puede jugar con el teclado y el ratón (apartado 3). De la 1.11: las piezas clásicas suenan enteras, con sus trinos y adornos, y hay tres nuevas: Rage Over the Lost Penny y el segundo movimiento de la sonata n.º 22, de Beethoven, y la Fantasía-Impromptu de Chopin. La música ya no lleva percusión. Las reglas no cambian: de la 1.0 a la 1.13, todas pueden jugar juntas online.
 
 Se juega en <https://tubularix.sourceforge.net/tubularixJS/tubularix.html>.
 
@@ -67,6 +67,19 @@ En Opciones > 3D se ve cuál se ha usado de verdad la última vez con cada nitid
 2. Activa el 3D de la pantalla con SpatialLabs Go.
 3. **Si SpatialLabs Go no arranca:** usa ShaderGlass con ReShade y su complemento para SpatialLabs. Probado: funciona. Guía (en inglés): <https://oneup03.github.io/3DVision4All/docs/SRDisplay>
 4. En Opciones > 3D se ajustan la profundidad y el intercambio de ojos. Con otro 3 se quita.
+5. **Si se ve doble:** Opciones > 3D > Menos imagen doble, suave o fuerte. En realidad virtual está también en su menú.
+
+**En Linux, con DisplayXR:** entra en Opciones > 3D > "Entrar en realidad virtual". DisplayXR se queda con el teclado, así que las teclas son otras. Con un mando se juega como siempre. En el menú, cruceta o joystick para moverse, ✕ (o A) para elegir y ○ (o B) para volver.
+
+| Tecla | Qué hace |
+|---|---|
+| F / H | Mover a los lados; en el menú, cambiar |
+| G | Bajar |
+| T | Girar; en el menú, subir |
+| Clic izquierdo | Soltar; en el menú, elegir |
+| Clic central | Pausa y menú |
+| Flechas | Mover la cámara |
+| Espacio | Devolver la cámara a su sitio |
 
 ## 4. Steam Deck
 

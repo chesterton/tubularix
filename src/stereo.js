@@ -4,6 +4,10 @@
   const T = Tubularix;
   const FORMATS = ['sbs', 'tab', 'ana'];                 // lado a lado, arriba y abajo, gafas rojo y cian
 
+  /* Menos imagen doble: en las pantallas sin gafas, cada ojo ve un poco de la imagen del otro, y se nota más cuanto más contraste hay.
+     Un velo gris aclara lo oscuro y baja los blancos. Cuánto, de 0 a 1. */
+  const VEIL = [128, 135, 140], VEILS = { off: 0, soft: 0.18, strong: 0.34 };
+
   // Copia viva del <body> en un shadow root: sus id y sus botones no existen para el resto del juego.
   class Mirror {
     constructor() {
@@ -74,7 +78,7 @@
   class Stereo {
     constructor() {
       this.on = false;
-      this.cfg = { format: 'sbs', depth: 40, swap: false, volume: true };
+      this.cfg = { format: 'sbs', depth: 40, swap: false, volume: true, ghost: 'off' };
       this.format = null;                                // el que está en marcha
       this.spare = new WeakMap();
       const twin = f => e => { if (this.mirror) f(e); };
@@ -91,6 +95,7 @@
 
     set(on, cfg) {
       this.cfg = cfg;
+      this.shade(on ? VEILS[cfg.ghost] ?? 0 : 0);
       const format = on ? cfg.format : null;
       this.on = on;
       if (format === this.format) return;
@@ -110,6 +115,14 @@
         document.body.classList.remove('stereo');
       }
     }
+
+    shade(amount) {
+      if (!amount) { this.veil?.remove(); return; }
+      if (!this.veil) { this.veil = document.createElement('div'); this.veil.className = 'veil'; this.veil.popover = 'manual'; this.veil.setAttribute('aria-hidden', 'true'); }
+      this.veil.style.background = `rgba(${VEIL}, ${amount})`;
+      if (!this.veil.isConnected) { document.documentElement.append(this.veil); this.lift(this.veil); }
+    }
+    lift(el) { if (!el?.isConnected || !el.showPopover) return; if (el.matches(':popover-open')) el.hidePopover(); el.showPopover(); }
 
     focus() {
       this.focused?.classList.remove('focus3d');
@@ -200,9 +213,9 @@
       el.selectedIndex = (el.selectedIndex + 1) % el.length;
       for (const n of ['input', 'change']) el.dispatchEvent(new Event(n, { bubbles: true }));
     }
-    // El puntero tiene que quedar por encima del último menú abierto.
-    raise() { if (this.split) this.hands.forEach(h => { if (!h.isConnected) return; if (h.matches(':popover-open')) h.hidePopover(); h.showPopover(); }); }
+    // El velo y el puntero tienen que quedar por encima del último menú abierto.
+    raise() { this.lift(this.veil); if (this.split) this.hands.forEach(h => this.lift(h)); }
   }
 
-  Object.assign(T, { Stereo, FORMATS3D: FORMATS });
+  Object.assign(T, { VEIL, VEILS, Stereo, FORMATS3D: FORMATS });
 })();

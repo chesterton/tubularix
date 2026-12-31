@@ -81,10 +81,17 @@
     void main() { vec2 x = dFdx(g) * .25, y = dFdy(g) * .25; vec3 c = (texture(tex, g + x + y) + texture(tex, g + x - y) + texture(tex, g - x + y) + texture(tex, g - x - y)).rgb * .25; if (srgb == 1) c = mix(c / 12.92, pow((c + .055) / 1.055, vec3(2.4)), step(.04045, c)); o = vec4(c, 1.); }`;
   // Parte un texto en renglones que quepan.
   const wrap = (g, text, room) => String(text).split(' ').reduce((l, word) => { const t = l.length ? `${l.at(-1)} ${word}` : word; if (l.length && g.measureText(t).width <= room) l[l.length - 1] = t; else l.push(word); return l; }, []);
+  // Velo contra la imagen doble de las pantallas sin gafas: aclara lo oscuro y baja el contraste de todo lo ya dibujado.
+  const VEIL = `#version 300 es
+    precision highp float; uniform vec3 tint; out vec4 o; void main() { o = vec4(tint, 1.); }`;
   const FULL = 2160, ENOUGH = 35.5, STUCK = 5;      // píxeles de ancho que se buscan por ojo; fotogramas por segundo por debajo de los que se baja la nitidez, en automática y en las demás
 
   /* Hay navegadores de visor que no dejan pedir más píxeles (en las Pico 4, siempre 1440 x 1584). Con la nitidez máxima se dibuja
      aparte, más grande, y se reduce al tamaño del visor: no da más resolución, pero sí bordes más limpios. */
+  // Teclas en realidad virtual, además de las elegidas en las opciones: las mismas que DisplayXR convierte en joystick.
+  const KEYS = { KeyF: 'left', KeyH: 'right', KeyG: 'down', KeyT: 'up', Enter: 'drop' };
+  const MENU_KEYS = { ArrowLeft: 'left', ArrowRight: 'right', ArrowDown: 'down', ArrowUp: 'up', Backspace: 'rotateCC' };
+
   class Big {
     constructor(gl, w, h) {
       this.gl = gl; this.w = w; this.h = h;
@@ -704,7 +711,7 @@
       this.session = session; this.size = this.from = null;
       this.on = true;
       this.base = null;
-      this.held = new Map();
+      this.held = new Map(); this.keyboards = new Map(); this.typed = new Map();
       this.row = 0; this.open = false; this.over = false; this.aimed = -1;
       this.pace = { n: 0 }; this.stage = this.host.cfg.vr.sharp === 'auto' ? 'max' : this.host.cfg.vr.sharp;
       session.addEventListener('visibilitychange', () => { this.pace.last = undefined; if (session.visibilityState !== 'visible') this.host.pause(true); });
@@ -733,6 +740,7 @@
       if (this.gl && !this.gl.isContextLost()) return;
       const gl = (this.gl = document.createElement('canvas').getContext('webgl2', { xrCompatible: true, antialias: true, alpha: false }));
       const p = (this.program = build(gl, VERT, FRAG));
+      this.veil = build(gl, COVER, VEIL); this.tint = gl.getUniformLocation(this.veil, 'tint'); this.bare = gl.createVertexArray();
       this.big = null;
       this.at = Object.fromEntries(['model', 'view', 'proj', 'mode', 'line', 'look', 'kind', 'hot', 'wave', 'range', 'tone', 'reveal', 'flex', 'bend'].map(n => [n, gl.getUniformLocation(p, n)]));
       this.scenes = [new Scene(gl), new Scene(gl)];
@@ -813,6 +821,12 @@
         gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA);          // los lienzos llevan el color ya multiplicado
         for (const [panel, m] of list) { gl.bindTexture(gl.TEXTURE_2D, panel.tex); draw(3, panel.mesh, m); }
         if (this.beam.n) { gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA); draw(2, this.beam, WORLD); }
+        const veil = T.VEILS[host.cfg.stereo.ghost];
+        if (veil) {
+          gl.useProgram(this.veil); gl.uniform3f(this.tint, ...T.VEIL.map(v => v / 255)); gl.bindVertexArray(this.bare);
+          gl.disable(gl.DEPTH_TEST); gl.blendColor(0, 0, 0, veil); gl.blendFunc(gl.CONSTANT_ALPHA, gl.ONE_MINUS_CONSTANT_ALPHA);
+          gl.drawArrays(gl.TRIANGLES, 0, 3); gl.enable(gl.DEPTH_TEST);
+        }
       };
       if (this.sharp) {
         try {
@@ -1027,14 +1041,33 @@
         const pad = source.gamepad;
         if (!pad) continue;
         const id = source.handedness, was = this.held.get(id) ?? {}, stick = pad.axes.length > 2 ? 2 : 0, x = pad.axes[stick] ?? 0, y = pad.axes[stick + 1] ?? 0, on = i => !!pad.buttons[i]?.pressed;
+        const flat = this.keyed(id, x, y);
         // Solo manda la dirección dominante, para no bajar la pieza al querer moverla.
-        const wide = Math.abs(x) >= Math.abs(y), far = a => (was[a] ? 0.4 : 0.6);
-        const now = { left: wide && x < -far('left'), right: wide && x > far('right'), down: !wide && y > far('down'), up: !wide && y < -far('up'), drop: on(0), pause: on(1), centre: on(3), rotateC: on(4), rotateCC: on(5) };
+        const wide = Math.abs(x) >= Math.abs(y), tall = flat ? y !== 0 : !wide, far = a => (was[a] ? 0.4 : 0.6);
+        const now = { left: wide && x < -far('left'), right: wide && x > far('right'), down: tall && y > far('down'), up: tall && y < -far('up'), drop: on(0), pause: on(1), centre: on(3), rotateC: on(4), rotateCC: on(5) };
         this.held.set(id, now);
-        for (const a in now) if (now[a] !== !!was[a]) this.button(a, now[a], id === 'left' && host.pair, id);
+        for (const a in now) if (now[a] !== !!was[a]) this.button(a, now[a], id === 'left' && host.pair, id, flat);
       }
     }
-    button(a, down, other, id) {
+    /* Mandos que en realidad son un teclado: DisplayXR, en las pantallas 3D sin gafas, se queda con las teclas y convierte T, F, G y H en un
+       joystick, y no tiene A ni B. Se conocen porque saltan de 0 a 1 justos, sin valores intermedios. En ellos, arriba gira la pieza. */
+    keyed(id, x, y) {
+      const whole = Number.isInteger(x) && Number.isInteger(y);
+      if (!whole) this.keyboards.set(id, false);
+      else if ((x || y) && !this.keyboards.has(id)) this.keyboards.set(id, true);
+      return this.keyboards.get(id) === true;
+    }
+    // Y si las teclas llegan a la página, las mismas hacen lo mismo. Devuelve si la tecla era para esto.
+    key(code, down) {
+      if (!down && !this.typed.has(code)) return false;
+      const menu = this.showing || this.host.over, a = this.typed.get(code) ?? KEYS[code] ?? (menu ? MENU_KEYS[code] : undefined);
+      if (!a) return false;
+      if (down && this.typed.has(code)) return true;
+      down ? this.typed.set(code, a) : this.typed.delete(code);
+      if (KEYS[code] !== a || code === 'Enter' || ![...this.keyboards.values()].includes(true)) this.button(a, down, false, 'keys', true);
+      return true;
+    }
+    button(a, down, other, id, flat) {
       const { host } = this, { match } = host;
       if (a === 'centre') { if (down) this.base = null; return; }
       if (host.rewinding) {
@@ -1066,7 +1099,7 @@
         else if (a === 'rotateCC') this.session.end();
         return;
       }
-      if (a === 'up') return;
+      if (a === 'up') { if (!flat) return; a = 'rotateCC'; }
       if (a === 'pause') { if (down) host.pause(true); return; }
       down ? host.press(a, other) : host.release(a, other);
     }

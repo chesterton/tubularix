@@ -18,7 +18,7 @@ await stick(0,1);for(let i=0;i<5;i++)await stick(1,0);ok('cambia los colores',aw
 await p.evaluate(()=>{const V=Tubularix.debug.vr,m=V.board,r=V.plan.spots[3],h=V.menu.high,y=(.5-(r[1]+r[3]/2)/760)*h,t=[0,1,2].map(i=>m[12+i]+m[4+i]*y),c=dev.controllers.right,o=[.1,-.3,-.1],d=t.map((v,i)=>v-o[i]),l=Math.hypot(...d),u=d.map(v=>v/l);o[1]+=0;c.position.set(o[0],o[1]+1.6,o[2]);const w=1-u[2],q=[u[1],-u[0],0,w],k=Math.hypot(...q);c.quaternion.set(q[0]/k,q[1]/k,0,w/k);});
 await p.waitForTimeout(250);ok('apuntar elige la fila',await get('V.row')===3,await get('V.row+" "+V.aimed'));await btn('trigger');ok('gatillo en la mitad izquierda: estilo anterior',await get('c.video.look')==='classic');await p.waitForTimeout(150);await p.screenshot({path:'/tmp/work/mn2.png'});
 await p.evaluate(()=>dev.controllers.right.quaternion.set(0,0,0,1));await p.waitForTimeout(100);
-const go=async id=>{for(let i=0;i<16&&!await get(`V.list()[V.row]?.label===${JSON.stringify(id)}`);i++)await stick(0,1);};
+const go=async id=>{for(let i=0;i<24&&!await get(`V.list()[V.row]?.label===${JSON.stringify(id)}`);i++)await stick(0,1);};
 await go('Música');ok('música: se oye al elegirla',await get('V.tuning'));await stick(1,0);ok('música cambia',await get('c.sound.music')!=='tunnel');
 await go('Tipo de juego');await btn('trigger');await go('Modo de juego');await stick(1,0);ok('modo',await get('c.game.mode')==1);await go('Empezar una nueva');const was=await get('(window.m0=D.match,1)');await btn('trigger');ok('partida nueva',await get('D.match!==window.m0&&!D.match.paused&&D.match.boards[0].s.mode===1'));
 await p.waitForTimeout(1700);await btn('squeeze');await btn('trigger');ok('gatillo sigue continuando',await get('!D.match.paused'));
